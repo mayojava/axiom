@@ -3,3 +3,4 @@ python-dotenv
 ddgs
 trafilatura
 tavily-python
+pysocks
