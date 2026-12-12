@@ -4,3 +4,6 @@ ddgs
 trafilatura
 tavily-python
 pysocks
+fastapi
+uvicorn[standard]
+httpx

@@ -4,3 +4,5 @@
 node_modules/
 __pycache__/
 workspace/
+servers/.venv/
+.DS_Store

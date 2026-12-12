@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pillow
+torch
+accelerate
+diffusers
+transformers[torch,audio] @ git+https://github.com/huggingface/transformers
+diffusers @ git+https://github.com/huggingface/diffusers

@@ -22,3 +22,9 @@ WORKSPACE.mkdir(exist_ok=True)
 # --- agent limits ---
 MAX_STEPS = 20          # tool rounds per user message
 MAX_RESULT_CHARS = 8000  # longest tool result sent back to the model
+
+# --- other servers ---
+IMAGE_URL = os.environ.get("IMAGE_URL", "http://localhost:8001")
+VOICE_URL = os.environ.get("VOICE_URL", "http://localhost:8002")
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+HEALTH_TIMEOUT = 2.0   # seconds before a server counts as down
