@@ -7,3 +7,6 @@ pysocks
 fastapi
 uvicorn[standard]
 httpx
+numpy
+pandas
+matplotlib

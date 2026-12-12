@@ -4,8 +4,7 @@ from app.config import IMAGE_URL
 
 IMAGE_TIMEOUT = 900 # seconds; a large image on a Mac can take minutes
 
-def generate_image(prompt, width="1024", height="1024", reference=None):
-
+def generate_image(prompt, width=1024, height=1024, references=None):
     """Create an image, or edit/combine workspace images given as references."""
     # Models sometimes send a list as one comma-separated string; accept both.
     if isinstance(references, str):

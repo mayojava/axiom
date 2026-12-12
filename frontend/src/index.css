@@ -1,0 +1,262 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Cockpit palette. Deliberately dark-only. */
+:root {
+  --void: #05070b;
+  --glass: rgba(18, 24, 34, 0.62);
+  --glass-hi: rgba(32, 42, 58, 0.7);
+  --edge: rgba(120, 200, 255, 0.14);
+  --fg: #e6f1fa;
+  --dim: #7e8da0;
+  --ion: #62e6ff;
+  --ion-deep: #1b8fb0;
+  --flare: #ff8a4c;
+  --ok: #4be3a0;
+  --warn: #ffc255;
+  --bad: #ff6b6b;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--void);
+  color: var(--fg);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Deep field: faint grid + two light sources behind everything */
+.field::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(60rem 30rem at 70% -10%, rgba(98, 230, 255, 0.13), transparent 60%),
+    radial-gradient(40rem 25rem at 0% 110%, rgba(255, 138, 76, 0.08), transparent 60%),
+    linear-gradient(rgba(120, 200, 255, 0.045) 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(90deg, rgba(120, 200, 255, 0.045) 1px, transparent 1px) 0 0 / 44px 44px;
+  mask-image: radial-gradient(ellipse at center, #000 55%, transparent 100%);
+}
+
+@layer components {
+  .pane {
+    background: var(--glass);
+    border: 1px solid var(--edge);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+  .well {
+    background: rgba(5, 7, 11, 0.45);
+  }
+  .hud-label {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .glow {
+    text-shadow: 0 0 18px rgba(98, 230, 255, 0.55);
+  }
+  .ring-glow {
+    box-shadow: 0 0 0 1px rgba(98, 230, 255, 0.35), 0 0 24px rgba(98, 230, 255, 0.18);
+  }
+  .dot-glow {
+    box-shadow: 0 0 8px currentColor;
+  }
+  .gutter {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+}
+
+:focus-visible {
+  outline: 1.5px solid var(--ion);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* Corner brackets on image cards */
+.brackets {
+  position: relative;
+}
+.brackets::before,
+.brackets::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: var(--ion);
+  opacity: 0.7;
+  pointer-events: none;
+  z-index: 1;
+}
+.brackets::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1.5px solid;
+  border-left: 1.5px solid;
+  border-top-left-radius: 6px;
+}
+.brackets::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 1.5px solid;
+  border-right: 1.5px solid;
+  border-bottom-right-radius: 6px;
+}
+
+/* Tool-call trace: a glowing line with a node per step */
+.trace {
+  position: relative;
+  padding-left: 22px;
+}
+.trace::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: linear-gradient(var(--ion), rgba(98, 230, 255, 0.05));
+}
+.node {
+  position: absolute;
+  left: -20px;
+  top: 15px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--void);
+  border: 1.5px solid var(--ion);
+  box-shadow: 0 0 10px var(--ion);
+}
+.node.failed {
+  border-color: var(--bad);
+  box-shadow: 0 0 10px var(--bad);
+}
+.step-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.25s ease;
+}
+.step-body.open {
+  grid-template-rows: 1fr;
+}
+
+/* Voice orb */
+.orb {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #cffbff, var(--ion) 35%, var(--ion-deep) 70%, #062430);
+  box-shadow: 0 0 22px rgba(98, 230, 255, 0.45);
+}
+.orb.off {
+  filter: grayscale(0.85) brightness(0.6);
+  box-shadow: none;
+}
+
+/* Scan line over images while one is being generated */
+.scan {
+  position: relative;
+  overflow: hidden;
+}
+.scan::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  height: 40%;
+  background: linear-gradient(transparent 0, rgba(98, 230, 255, 0.1) 50%, transparent 100%);
+  animation: scan 3.5s linear infinite;
+}
+@keyframes scan {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(260%); }
+}
+.blink {
+  animation: blink 1.4s steps(2) infinite;
+}
+@keyframes blink {
+  50% { opacity: 0.25; }
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan::after,
+  .blink,
+  .spin {
+    animation: none !important;
+  }
+  .step-body {
+    transition: none;
+  }
+}
+
+/* Markdown inside agent answers */
+.answer > * + * { margin-top: 0.75rem; }
+.answer a { color: var(--ion); text-decoration: underline; text-underline-offset: 3px; }
+.answer strong { color: var(--ion); font-weight: 600; }
+.answer ul:not(.trace) { list-style: disc; padding-left: 1.25rem; }
+.answer ol:not(.trace) { list-style: decimal; padding-left: 1.25rem; }
+.answer li + li { margin-top: 0.25rem; }
+.answer h1, .answer h2, .answer h3 { font-weight: 600; font-size: 1rem; }
+.answer code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.85em;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 0.1em 0.35em;
+}
+.answer pre {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+.answer pre code { background: none; border: 0; padding: 0; }
+.answer table:not(.datagrid) { border-collapse: collapse; font-size: 0.9em; display: block; overflow-x: auto; }
+.answer table:not(.datagrid) th,
+.answer table:not(.datagrid) td { border: 1px solid var(--edge); padding: 0.35rem 0.6rem; text-align: left; }
+
+/* Citation chip after a link */
+.cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 3px;
+  border-radius: 5px;
+  border: 1px solid rgba(98, 230, 255, 0.35);
+  color: var(--ion);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1;
+  vertical-align: 2px;
+  text-decoration: none !important;
+}
+.cite:hover { background: rgba(98, 230, 255, 0.12); }
+
+/* Thin scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgba(120, 200, 255, 0.2) transparent; }

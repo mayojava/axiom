@@ -4,5 +4,7 @@
 node_modules/
 __pycache__/
 workspace/
+data/
+frontend/dist/
 servers/.venv/
 .DS_Store

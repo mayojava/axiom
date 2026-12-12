@@ -21,8 +21,17 @@ def show(ev):
         print(f"\nagent> {ev['text']}")
     elif kind == "error":
         print(f"\n[error] {ev['message']}")
+    elif kind == "approval_result":
+        print("    ✓ approved" if ev["approved"] else "    ✗ denied")
     elif kind == "done":
         print(f"\n  ({ev['steps']} tool rounds · {ev['ms'] / 1000:.1f}s · {ev['tokens']} tokens)")
+
+
+def ask(call_id, name, args):
+    """Approval in the terminal: show what the tool wants to do, then ask."""
+    print(f"\n  ⚠  {name} wants to run:\n")
+    print(args.get("code") or args.get("content") or json.dumps(args, indent=2))
+    return input("\n  Allow? [y/N] ").strip().lower() == "y"
 
 
 def main():
@@ -35,7 +44,7 @@ def main():
         if not text:
             continue
         messages.append({'role': 'user', 'content': text})
-        for ev in run_agent(messages):        # events arrive one by one
+        for ev in run_agent(messages, approve=ask):        # events arrive one by one
             print(json.dumps(ev) if RAW else "", end="\n" if RAW else "")
             if not RAW:
                 show(ev)

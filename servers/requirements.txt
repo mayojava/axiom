@@ -4,6 +4,6 @@ python-multipart
 pillow
 torch
 accelerate
-diffusers
+opencv-python-headless
 transformers[torch,audio] @ git+https://github.com/huggingface/transformers
 diffusers @ git+https://github.com/huggingface/diffusers

@@ -2,7 +2,7 @@
 
 def tool_call(call_id, name, args):
     """The model ask for a tool."""
-    return {'type': 'tool_cal', 'id': call_id, 'name': name, 'args': args}
+    return {'type': 'tool_call', 'id': call_id, 'name': name, 'args': args}
 
 def tool_result(call_id, ok, preview, ms):
     """A tool finished. preview = the start of its output, for the UI."""
@@ -20,6 +20,16 @@ def answer(text):
 def error(message):
     """Something failed that the model can't recover from."""
     return {"type": "error", "message": message}
+
+
+def approval_request(call_id, name, args):
+    """A risky tool is waiting for the user's yes or no."""
+    return {"type": "approval_request", "id": call_id, "name": name, "args": args}
+
+
+def approval_result(call_id, approved):
+    """The user answered (or the request timed out, which counts as no)."""
+    return {"type": "approval_result", "id": call_id, "approved": approved}
 
 
 def done(steps, ms, tokens):

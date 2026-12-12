@@ -1,0 +1,45 @@
+// The event contract with the backend (backend/app/agent/events.py).
+// If you add an event there, add it here too — TypeScript will then point
+// at every place in the UI that needs to handle it.
+
+export type ToolCallEvent = { type: 'tool_call'; id: string; name: string; args: Record<string, unknown> }
+export type ToolResultEvent = { type: 'tool_result'; id: string; ok: boolean; preview: string; ms: number }
+export type ImageEvent = { type: 'image'; file: string }
+export type AnswerEvent = { type: 'answer'; text: string }
+export type ErrorEvent = { type: 'error'; message: string }
+export type DoneEvent = { type: 'done'; steps: number; ms: number; tokens: number }
+
+export type ApprovalRequestEvent = { type: 'approval_request'; id: string; name: string; args: Record<string, unknown> }
+export type ApprovalResultEvent = { type: 'approval_result'; id: string; approved: boolean }
+
+export type AgentEvent =
+  | ToolCallEvent
+  | ToolResultEvent
+  | ImageEvent
+  | AnswerEvent
+  | ErrorEvent
+  | DoneEvent
+  | ApprovalRequestEvent
+  | ApprovalResultEvent
+
+// Sent once at the start of each turn, before the agent events.
+export type SessionEvent = { type: 'session'; id: string; title: string }
+
+export type ServerMessage = AgentEvent | SessionEvent
+
+export type Turn = {
+  user: string
+  events: AgentEvent[]
+  started?: number
+}
+
+export type SessionSummary = { id: string; title: string; updated: number; turns: number }
+export type SessionDetail = { id: string; title: string; updated: number; turns: Turn[] }
+
+export type ServerStatus = { up: boolean; ms: number | null; detail: string }
+export type Health = {
+  status: 'ok' | 'degraded' | 'down'
+  servers: { qwen: ServerStatus; image: ServerStatus; voice: ServerStatus }
+}
+
+export type WorkspaceFile = { name: string; size: number; modified: number; kind: 'image' | 'file' }

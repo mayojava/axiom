@@ -4,7 +4,8 @@ import time
 from openai import OpenAI
 
 from app.agent import events
-from app.config import (OMLX_URL, OMLX_API_KEY, MODEL, MAX_STEPS, MAX_RESULT_CHARS, WORKSPACE)
+from app.config import (OMLX_URL, OMLX_API_KEY, MODEL, MAX_STEPS, MAX_RESULT_CHARS, WORKSPACE,
+                        APPROVAL_TOOLS)
 from app.tools.registry import TOOLS, TOOL_SPEC
 
 client = OpenAI(base_url=OMLX_URL, api_key=OMLX_API_KEY)
@@ -26,7 +27,9 @@ def run_tool(name, args):
     try:
         if name not in TOOLS:
             raise ValueError(f'Unknown tool {name}. Available {list(TOOLS)}')
-        result, ok = str(TOOLS[name](**args)), True
+        result = str(TOOLS[name](**args))
+        # Tools report problems they handled themselves as text starting with ERROR.
+        ok = not result.startswith('ERROR')
     except Exception as e:
         result, ok = f"ERROR: {type(e).__name__}: {e}", False
     ms = int((time.perf_counter() - start) * 1000)
@@ -46,8 +49,12 @@ def find_images(text):
             found.append(str(path.relative_to(WORKSPACE)))
     return found
 
-def run_agent(messages):
-    """The agent loop as a generator: yields events while it works."""
+def run_agent(messages, approve=None):
+    """The agent loop as a generator: yields events while it works.
+
+    approve(call_id, name, args) -> bool is called before any tool in APPROVAL_TOOLS.
+    With no approve function, those tools are always denied: the safe default.
+    """
 
     started = time.perf_counter()
     tokens = 0
@@ -85,6 +92,15 @@ def run_agent(messages):
 
             if problem:
                 result, ok, ms = problem, False, 0
+            elif name in APPROVAL_TOOLS:
+                yield events.approval_request(call.id, name, args)
+                approved = approve(call.id, name, args) if approve else False   # blocks here
+                yield events.approval_result(call.id, approved)
+                if approved:
+                    result, ok, ms = run_tool(name, args)
+                else:
+                    result, ok, ms = ("ERROR: the user denied this action. Don't retry it; "
+                                      "ask what they'd like instead, or continue without it."), False, 0
             else:
                 result, ok, ms = run_tool(name, args)
 
