@@ -1,9 +1,12 @@
 from urllib.parse import parse_qs, unquote, urlparse
+from urllib.error import HTTPError, URLError
+import urllib.request
 
 from ddgs import DDGS
 import trafilatura
 
 from app.config import SEARCH_BACKEND, TAVILY_API_KEY, MAX_RESULT_CHARS
+from app.tools.network import is_proxy_blocked, network_error
 
 _tavily = None
 
@@ -46,11 +49,16 @@ def clean_url(href):
 
 def web_search(query, max_results=8):
     """Find candidate pages. Returns titles, URLs and snippets."""
+    try:
+        res = (get_tavily().search(query, max_results=max_results) if SEARCH_BACKEND == 'tavily'
+               else DDGS().text(query, max_results=max_results))
+    except Exception as error:
+        if is_proxy_blocked(error):
+            return network_error(error)
+        raise
     if SEARCH_BACKEND == 'tavily':
-        res = get_tavily().search(query, max_results=max_results)
         raw = [(r["title"], r["url"], r["content"][:500]) for r in res["results"]]
     else:
-        res = DDGS().text(query, max_results=max_results)
         raw = [(r["title"], r["href"], r["body"]) for r in res]
 
     # Keep only results with a real address, so the model never tries to read a redirect path.
@@ -71,12 +79,25 @@ def read_page(url):
                 "Use a URL starting with http:// or https:// from the web_search results.")
 
     if SEARCH_BACKEND == 'tavily':
-        res = get_tavily().extract(urls=[real]).get('results', [])
+        try:
+            res = get_tavily().extract(urls=[real]).get('results', [])
+        except Exception as error:
+            if is_proxy_blocked(error):
+                return network_error(error, real)
+            raise
         text = res[0]["raw_content"] if res else None
     else:
-        text = trafilatura.extract(trafilatura.fetch_url(real) or "")
+        req = urllib.request.Request(real, headers={"User-Agent": "Mozilla/5.0 (compatible; Axiom/0.2)"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as response:
+                html = response.read(5_000_001)
+        except (HTTPError, URLError, OSError) as error:
+            return network_error(error, real)
+        if len(html) > 5_000_000:
+            return "ERROR: Page exceeds the 5 MB reading limit. Try a smaller page."
+        text = trafilatura.extract(html)
 
     if not text:
-        return ("ERROR: couldn't extract text from this page (it may block bots or need JavaScript). "
-                "Try another result.")
+        return ("ERROR: The request returned no extractable main text. "
+                "The cause has not been established. Try another result.")
     return text[:MAX_RESULT_CHARS]

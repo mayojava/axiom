@@ -38,10 +38,13 @@ TOOL_SPEC = [
         'type': 'function', 
         'function': {
             'name': 'live_scores',
-            'description': 'Live and today\'s football scores for a league.',
+            'description': 'Football live scores, fixtures, and completed results for a league and date. For yesterday or past results, pass date explicitly.',
             'parameters': {
                 'type': 'object',
-                'properties': {'league': {'type': 'string', 'enum': list(LEAGUES)}},
+                'properties': {
+                    'league': {'type': 'string', 'enum': list(LEAGUES)},
+                    'date': {'type': 'string', 'description': "YYYY-MM-DD, YYYYMMDD, 'today', or 'yesterday'. Defaults to today in the server's local timezone."},
+                },
                 'required': ['league']
             }
         }

@@ -14,7 +14,7 @@ export function ToolStep({ call, result, waiting = false }: { call: ToolCallEven
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="w-full flex items-center gap-3 px-3 py-2.5 text-left min-w-0"
+        className="tool-step-trigger w-full flex items-center gap-3 px-3 py-2.5 text-left min-w-0"
       >
         <span className={`text-ion font-mono transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true">
           ›
@@ -27,22 +27,22 @@ export function ToolStep({ call, result, waiting = false }: { call: ToolCallEven
             {waiting ? 'needs approval' : 'running'}
           </span>
         ) : (
-          <>
+          <span className="tool-result-meta flex items-center gap-2 shrink-0">
             <span className="font-mono text-[11px] text-dim tabular-nums shrink-0">{duration(result.ms)}</span>
             <span className={`font-mono text-[10px] shrink-0 ${failed ? 'text-bad' : 'text-ok'}`}>{failed ? 'ERR' : 'OK'}</span>
-          </>
+          </span>
         )}
       </button>
 
       <div className={`step-body ${open ? 'open' : ''}`}>
         <div className="overflow-hidden">
           <div className="mx-3 mb-3 space-y-2">
-            <pre className="rounded-lg p-3 font-mono text-xs leading-relaxed overflow-x-auto border border-edge bg-black/35 whitespace-pre-wrap break-words">
+            <pre className="rounded-lg p-3 font-mono text-xs leading-relaxed overflow-x-auto border border-edge code-surface whitespace-pre-wrap break-words">
               {JSON.stringify(call.args, null, 2)}
             </pre>
             {result && (
               <pre
-                className={`rounded-lg p-3 font-mono text-xs leading-relaxed overflow-x-auto border bg-black/35 whitespace-pre-wrap break-words ${
+                className={`rounded-lg p-3 font-mono text-xs leading-relaxed overflow-x-auto border code-surface whitespace-pre-wrap break-words ${
                   failed ? 'border-bad text-bad' : 'border-edge'
                 }`}
               >

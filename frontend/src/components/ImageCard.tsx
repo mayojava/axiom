@@ -1,20 +1,21 @@
 import { fileUrl } from '../lib/api'
+import { Icon } from './Icon'
 
 /** A generated image, with actions to open it or start an edit from it. */
-export function ImageCard({ file, onEdit }: { file: string; onEdit: (file: string) => void }) {
+export function ImageCard({ file, onEdit, onPreview }: { file: string; onEdit: (file: string) => void; onPreview: (file: string) => void }) {
   const url = fileUrl(file)
   return (
-    <figure className="brackets rounded-xl overflow-hidden border border-edge max-w-xl">
-      <a href={url} target="_blank" rel="noreferrer">
-        <img src={url} alt={`Generated image ${file}`} className="block w-full h-auto bg-black/40" loading="lazy" />
-      </a>
-      <figcaption className="flex items-center gap-2 px-3 py-2 border-t border-edge well">
-        <span className="font-mono text-[11px] text-dim truncate flex-1">{file}</span>
-        <button onClick={() => onEdit(file)} className="rounded-md px-2 py-1 text-xs hover:bg-glass-hi">
-          Edit
+    <figure className="image-card">
+      <button className="image-preview-button" onClick={() => onPreview(file)} aria-label={`Preview ${file}`}>
+        <img src={url} alt={`Generated image ${file}`} loading="lazy" />
+      </button>
+      <figcaption>
+        <span className="image-filename" title={file}>{file}</span>
+        <button onClick={() => onEdit(file)} className="secondary-button">
+          <Icon name="edit" />Edit
         </button>
-        <a href={url} target="_blank" rel="noreferrer" className="rounded-md px-2 py-1 text-xs hover:bg-glass-hi">
-          Open
+        <a href={url} target="_blank" rel="noreferrer" className="secondary-button">
+          <Icon name="external" />Open
         </a>
       </figcaption>
     </figure>
@@ -24,8 +25,8 @@ export function ImageCard({ file, onEdit }: { file: string; onEdit: (file: strin
 /** Shown while generate_image is running. */
 export function ImagePlaceholder() {
   return (
-    <div className="brackets scan rounded-xl border border-edge max-w-xl aspect-[3/1] grid place-items-center well">
-      <span className="hud-label blink">rendering · ideogram 4.6</span>
+    <div className="image-placeholder scan" role="status">
+      <span className="hud-label blink"><Icon name="image" />Rendering · Ideogram 4.6</span>
     </div>
   )
 }

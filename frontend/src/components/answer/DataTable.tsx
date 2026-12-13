@@ -66,7 +66,7 @@ export function DataTable({ data }: { data: TableData }) {
                 return (
                   <td key={c} className="px-3 py-2 align-middle">
                     <div className={`font-mono tabular-nums text-[13px] ${top ? 'text-flare' : 'text-ion'}`}>{text}</div>
-                    <div className="relative h-1.5 mt-1.5 rounded-full bg-white/5" aria-hidden="true">
+                    <div className="relative h-1.5 mt-1.5 rounded-full range-track" aria-hidden="true">
                       <div
                         className={`absolute inset-y-0 rounded-full ${top ? 'bg-flare' : 'bg-ion'}`}
                         style={{ left: `${(lo / max) * 100}%`, width: `${Math.max(((hi - lo) / max) * 100, 2)}%` }}

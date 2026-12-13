@@ -12,7 +12,7 @@ export type Connection = 'connecting' | 'open' | 'closed'
  */
 export function useAgent(onTurnEnd: () => void) {
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [title, setTitle] = useState('New session')
+  const [title, setTitle] = useState('New chat')
   const [turns, setTurns] = useState<Turn[]>([])
   const [busy, setBusy] = useState(false)
   const [connection, setConnection] = useState<Connection>('connecting')
@@ -89,7 +89,7 @@ export function useAgent(onTurnEnd: () => void) {
   const newSession = useCallback(() => {
     if (busy) return
     setSessionId(null)
-    setTitle('New session')
+    setTitle('New chat')
     setTurns([])
   }, [busy])
 

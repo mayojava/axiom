@@ -8,3 +8,4 @@ data/
 frontend/dist/
 servers/.venv/
 .DS_Store
+.logs/

@@ -1,5 +1,5 @@
 /** @type {import('tailwindcss').Config} */
-// The colour and font names from the cockpit mockup. Values live as CSS variables in src/index.css.
+// Shared semantic colors keep streamed answers and tool states consistent with the app shell.
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
@@ -19,9 +19,9 @@ export default {
         bad: 'var(--bad)',
       },
       fontFamily: {
-        hud: ['Orbitron', '"Space Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        hud: ['"Space Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"DM Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
     },
   },

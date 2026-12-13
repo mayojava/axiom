@@ -47,6 +47,12 @@ def save(session):
 
 def start_turn(session, text):
     """Add a user message to the model history and open a new UI turn."""
+    # Existing chats need current dates and tool instructions after an app update.
+    prompt = {"role": "system", "content": system_prompt()}
+    if session["messages"] and session["messages"][0].get("role") == "system":
+        session["messages"][0] = prompt
+    else:
+        session["messages"].insert(0, prompt)
     if not session["turns"]:
         session["title"] = text[:TITLE_CHARS] + ("…" if len(text) > TITLE_CHARS else "")
     session["messages"].append({"role": "user", "content": text})

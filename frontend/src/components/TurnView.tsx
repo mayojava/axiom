@@ -7,16 +7,19 @@ import { ApprovalCard } from './ApprovalCard'
 import { ImageCard, ImagePlaceholder } from './ImageCard'
 import { MissionLog } from './MissionLog'
 import { ToolStep } from './ToolStep'
+import { Logo } from './Brand'
+import { Icon } from './Icon'
 
 type Props = {
   turn: Turn
   running: boolean
   onEdit: (file: string) => void
+  onPreview: (file: string) => void
   onRespond: (id: string, approved: boolean) => void
 }
 
 /** One exchange: the user's message, then the agent's trace, images and answer. */
-export function TurnView({ turn, running, onEdit, onRespond }: Props) {
+export function TurnView({ turn, running, onEdit, onPreview, onRespond }: Props) {
   const { calls, results, images, answers, errors, done, requests, answered } = useMemo(
     () => group(turn.events),
     [turn.events],
@@ -31,8 +34,8 @@ export function TurnView({ turn, running, onEdit, onRespond }: Props) {
       <UserMessage text={turn.user} />
 
       <div>
-        <div className="flex items-center gap-2 mb-3">
-          <span className="font-hud text-[11px] tracking-[.25em] text-ion glow">AXIOM</span>
+        <div className="assistant-heading">
+          <Logo spinning={running && pending.length === 0} /><strong>Axiom</strong>
           {done ? (
             <span className="hud-label">
               {calls.length} tool{calls.length === 1 ? '' : 's'} · {duration(done.ms)} · {done.tokens} tokens
@@ -44,37 +47,39 @@ export function TurnView({ turn, running, onEdit, onRespond }: Props) {
           ) : null}
         </div>
 
-        <MissionLog calls={calls} results={results} done={done} running={running}>
-          <div className="trace space-y-2">
-            {calls.map((c) => (
-              <ToolStep key={c.id} call={c} result={results.get(c.id)} waiting={waitingIds.has(c.id)} />
-            ))}
-          </div>
-        </MissionLog>
+        <div className="assistant-content">
+          <MissionLog calls={calls} results={results} done={done} running={running}>
+            <div className="trace space-y-2">
+              {calls.map((c) => (
+                <ToolStep key={c.id} call={c} result={results.get(c.id)} waiting={waitingIds.has(c.id)} />
+              ))}
+            </div>
+          </MissionLog>
 
-        {/* Outside the mission log so it's always visible while the agent waits */}
-        {pending.map((r) => (
-          <ApprovalCard key={r.id} req={r} onRespond={onRespond} />
-        ))}
+          {/* Outside the mission log so it's always visible while the agent waits */}
+          {pending.map((r) => (
+            <ApprovalCard key={r.id} req={r} onRespond={onRespond} />
+          ))}
 
-        {answers.map((text, i) => (
-          <Answer key={i} text={text} reads={reads} />
-        ))}
+          {answers.map((text, i) => (
+            <Answer key={i} text={text} reads={reads} />
+          ))}
 
-        {(images.length > 0 || imageRunning) && (
-          <div className="mt-4 space-y-3">
-            {images.map((f) => (
-              <ImageCard key={f} file={f} onEdit={onEdit} />
-            ))}
-            {imageRunning && <ImagePlaceholder />}
-          </div>
-        )}
+          {(images.length > 0 || imageRunning) && (
+            <div className="mt-4 space-y-3">
+              {images.map((f) => (
+                <ImageCard key={f} file={f} onEdit={onEdit} onPreview={onPreview} />
+              ))}
+              {imageRunning && <ImagePlaceholder />}
+            </div>
+          )}
 
-        {errors.map((m, i) => (
-          <p key={i} className="mt-4 rounded-xl border border-bad px-3 py-2 text-sm text-bad font-mono">
-            {m}
-          </p>
-        ))}
+          {errors.map((m, i) => (
+            <p key={i} role="alert" className="mt-4 rounded-xl border border-bad px-3 py-2 text-sm text-bad font-mono">
+              {m}
+            </p>
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -82,13 +87,9 @@ export function TurnView({ turn, running, onEdit, onRespond }: Props) {
 
 function UserMessage({ text }: { text: string }) {
   return (
-    <div className="flex justify-end">
-      <div
-        className="max-w-[85%] rounded-2xl rounded-br-sm px-4 py-3 border border-edge text-[15px] leading-relaxed whitespace-pre-wrap break-words"
-        style={{ background: 'linear-gradient(135deg, rgba(98,230,255,.14), rgba(98,230,255,.04))' }}
-      >
-        {text}
-      </div>
+    <div className="user-message">
+      <div className="user-message-label"><Icon name="user" /><span>You</span></div>
+      <div className="user-message-body">{text}</div>
     </div>
   )
 }
