@@ -1,33 +1,70 @@
 import { useEffect, useRef } from 'react'
+import type { RecorderState } from '../hooks/useRecorder'
 import { Icon, type IconName } from './Icon'
 
-type Props = { value: string; onChange: (value: string) => void; onSend: () => void; disabled: boolean; busy: boolean }
+export type VoiceProps = {
+  state: RecorderState | 'transcribing'
+  seconds: number
+  available: boolean // the voice server is up
+  error: string | null
+  onToggle: () => void
+}
+
+type Props = {
+  value: string
+  onChange: (value: string) => void
+  onSend: () => void
+  disabled: boolean
+  busy: boolean
+  voice: VoiceProps
+}
 const TOOLS: { name: string; icon: IconName }[] = [{ name: 'Web', icon: 'globe' }, { name: 'Files', icon: 'folder' }, { name: 'Scores', icon: 'scores' }, { name: 'Images', icon: 'image' }]
 
-export function Composer({ value, onChange, onSend, disabled, busy }: Props) {
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+
+export function Composer({ value, onChange, onSend, disabled, busy, voice }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 200)}px` } }, [value])
   useEffect(() => { if (value.endsWith(': ')) ref.current?.focus() }, [value])
+
+  const recording = voice.state === 'recording'
+  const working = voice.state === 'processing' || voice.state === 'transcribing'
+  // While recording, the button must stay usable so you can always stop.
+  const voiceDisabled = !recording && (working || disabled || busy || !voice.available)
+  const voiceLabel = recording ? `Stop · ${clock(voice.seconds)}` : working ? 'Transcribing…' : 'Voice'
+  const voiceTitle = !voice.available && !recording
+    ? 'The voice server is offline. Check it’s running on the voice laptop.'
+    : recording ? 'Stop recording and send' : 'Record a voice message'
+
   return <div className="composer-wrap">
     <form onSubmit={(event) => { event.preventDefault(); onSend() }} className="composer">
       <label htmlFor="prompt" className="sr-only">Message Axiom</label>
-      <textarea id="prompt" ref={ref} rows={1} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onSend() } }} placeholder={disabled ? 'Connecting to the agent…' : 'Your next move starts here.'} />
+      <textarea id="prompt" ref={ref} rows={1} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onSend() } }} placeholder={disabled ? 'Connecting to the agent…' : recording ? 'Listening… click Stop when you’re done.' : 'Your next move starts here.'} />
       <div className="composer-controls">
         <div className="capability-list" aria-label="Available capabilities">{TOOLS.map((tool) => <span key={tool.name}>
           <Icon name={tool.icon} />{tool.name}</span>)}</div>
         <div className="composer-actions">
-          <button type="button" className="voice-control" disabled aria-label="Voice input (coming soon)" title="Voice input is coming in a later step">
-            <span className="orb" aria-hidden="true" />
-            <span>Voice <span className="voice-soon">· soon</span>
-            </span>
+          <button
+            type="button"
+            className={`voice-control ${recording ? 'is-recording' : ''} ${working ? 'is-working' : ''}`}
+            disabled={voiceDisabled}
+            onClick={voice.onToggle}
+            aria-pressed={recording}
+            aria-label={recording ? `Stop recording (${clock(voice.seconds)})` : working ? 'Transcribing' : 'Start voice message'}
+            title={voiceTitle}
+          >
+            <span className={`orb ${voice.available || recording ? '' : 'off'}`} aria-hidden="true" />
+            <span>{voiceLabel}{!voice.available && !recording && !working && <span className="voice-soon"> · offline</span>}</span>
           </button>
-          <button type="submit" disabled={disabled || busy || !value.trim()} className="send-button">
+          <button type="submit" disabled={disabled || busy || recording || working || !value.trim()} className="send-button">
             <Icon name="arrow" />
             <span>{busy ? 'Working…' : 'Send'}</span>
           </button>
         </div>
       </div>
     </form>
-    <p className="composer-hint">Enter to send <span>·</span> Shift+Enter for a new line</p>
+    {voice.error
+      ? <p className="inline-error voice-error" role="alert">{voice.error}</p>
+      : <p className="composer-hint">Enter to send <span>·</span> Shift+Enter for a new line <span>·</span> Voice records until you click Stop</p>}
   </div>
 }

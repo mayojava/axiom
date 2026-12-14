@@ -36,10 +36,13 @@ export type Turn = {
 export type SessionSummary = { id: string; title: string; updated: number; turns: number }
 export type SessionDetail = { id: string; title: string; updated: number; turns: Turn[] }
 
-export type ServerStatus = { up: boolean; ms: number | null; detail: string }
+// model: the name a model server reports for what it's running (image and voice servers)
+export type ServerStatus = { up: boolean; ms: number | null; detail: string; model?: string | null }
 export type Health = {
   status: 'ok' | 'degraded' | 'down'
   servers: { qwen: ServerStatus; image: ServerStatus; voice: ServerStatus }
 }
+
+export type Memory = { id: string; fact: string; created: number }
 
 export type WorkspaceFile = { name: string; size: number; modified: number; kind: 'image' | 'file' }

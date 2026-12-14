@@ -26,7 +26,7 @@ export function ImageCard({ file, onEdit, onPreview }: { file: string; onEdit: (
 export function ImagePlaceholder() {
   return (
     <div className="image-placeholder scan" role="status">
-      <span className="hud-label blink"><Icon name="image" />Rendering · Ideogram 4.6</span>
+      <span className="hud-label blink"><Icon name="image" />Rendering image</span>
     </div>
   )
 }

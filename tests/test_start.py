@@ -352,7 +352,7 @@ class LauncherTests(unittest.TestCase):
             "import sys\nfrom pathlib import Path\n"
             f"sys.path.insert(0, {str(start.ROOT)!r})\nfrom scripts import start\n"
             f"start.ROOT=Path({str(self.root)!r})\n"
-            f"start.services=lambda: [{spec_code}]\n"
+            f"start.services=lambda **kwargs: [{spec_code}]\n"
             "start.check_environment=lambda *args: None\n"
             "sys.exit(start.main())\n"
         )

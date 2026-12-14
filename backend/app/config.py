@@ -23,16 +23,27 @@ WORKSPACE.mkdir(exist_ok=True)
 SESSIONS_DIR = (pathlib.Path(__file__).parent.parent.parent / 'data' / 'sessions').resolve()
 SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
 
+# --- long-term memory: facts about the user, shared by every session ---
+MEMORY_FILE = SESSIONS_DIR.parent / 'memory.json'
+MAX_MEMORIES = 100      # oldest facts drop off past this, so the prompt stays small
+
 # --- agent limits ---
 MAX_STEPS = 20          # tool rounds per user message
 MAX_RESULT_CHARS = 8000  # longest tool result sent back to the model
 
 # --- other servers ---
 IMAGE_URL = os.environ.get("IMAGE_URL", "http://localhost:8001")
-VOICE_URL = os.environ.get("VOICE_URL", "http://localhost:8002")
+VOICE_URL = os.environ.get("VOICE_URL", "http://localhost:8002").rstrip("/")
+VOICE_TOKEN = os.environ.get("VOICE_TOKEN", "")   # must match VOICE_TOKEN on the voice laptop
+VOICE_TIMEOUT = 600                               # seconds: long recordings take a while
+VOICE_MAX_MB = 100                                # largest audio upload accepted
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 HEALTH_TIMEOUT = 2.0   # seconds before a server counts as down
 
 # --- approvals ---
-APPROVAL_TOOLS = {"run_python", "write_file"}  # tools that need a yes from you first
+# Tools that need a yes from you first. Set in .env as a comma-separated list, e.g.
+#   APPROVAL_TOOLS=write_file,run_python      (ask for both)
+#   APPROVAL_TOOLS=                           (never ask)
+APPROVAL_TOOLS = {name.strip() for name in os.environ.get("APPROVAL_TOOLS", "write_file").split(",")
+                  if name.strip()}
 APPROVAL_TIMEOUT = 300                          # seconds to wait before treating it as "no"

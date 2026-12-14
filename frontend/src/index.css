@@ -2046,3 +2046,31 @@ button,a,textarea,summary {
 @media(prefers-reduced-motion:reduce) {
   .brand-mark.is-thinking { animation: none; }
 }
+
+/* ---------- voice input ---------- */
+.voice-control:not(:disabled) {
+  cursor: pointer;
+}
+.voice-control.is-recording {
+  color: var(--warn);
+}
+.voice-control.is-recording .orb {
+  animation: orb-recording 1s ease-in-out infinite;
+  box-shadow: inset -2px -3px 7px #03190c66, 0 0 0 3px #2c2412, 0 0 0 4px var(--warn), 0 0 14px var(--warn);
+}
+.voice-control.is-working .orb {
+  animation: orb-breathe 1.2s ease-in-out infinite;
+}
+.voice-error {
+  margin-top: 8px;
+  font-size: 12px;
+}
+@keyframes orb-recording {
+  50% { transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-control.is-recording .orb,
+  .voice-control.is-working .orb {
+    animation: none;
+  }
+}

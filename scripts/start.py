@@ -28,6 +28,16 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_LOCK = threading.Lock()
 STOP_GRACE_SECONDS = 8
 
+# Image engines servers/image_server.py understands (keep in sync with its ENGINES table),
+# with the rough first-run download for the start-up message. "none" skips the image server.
+IMAGE_ENGINES = {
+    "ideogram": "about 38 GB",
+    "qwen": "about 30 GB",
+    "qwen-turbo": "about 30 GB",
+    "none": None,
+}
+DEFAULT_IMAGE_ENGINE = "ideogram"
+
 
 class NoRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -50,6 +60,7 @@ class Service:
     cwd: Path
     port: int
     url: str
+    env: tuple[tuple[str, str], ...] = ()   # extra environment variables for this service only
 
 
 @dataclass
@@ -174,18 +185,21 @@ def acquire_lock(log_dir: Path):
     return lock
 
 
-def services(root: Path = ROOT) -> list[Service]:
-    return [
+def services(root: Path = ROOT, image_engine: str = DEFAULT_IMAGE_ENGINE) -> list[Service]:
+    specs = [
         Service("backend", (str(root / "backend/.venv/bin/python"), "-m", "uvicorn",
                             "app.main:app", "--host", "127.0.0.1", "--port", "8080"),
                 root / "backend", 8080, "http://127.0.0.1:8080"),
         Service("frontend", (shutil.which("npm") or "npm", "run", "dev", "--",
                              "--host", "localhost", "--port", "5173", "--strictPort"),
                 root / "frontend", 5173, "http://localhost:5173"),
-        Service("image", (str(root / "servers/.venv/bin/python"), "-m", "uvicorn",
-                          "image_server:app", "--host", "127.0.0.1", "--port", "8001"),
-                root / "servers", 8001, "http://127.0.0.1:8001"),
     ]
+    if image_engine != "none":
+        specs.append(Service("image", (str(root / "servers/.venv/bin/python"), "-m", "uvicorn",
+                                       "image_server:app", "--host", "127.0.0.1", "--port", "8001"),
+                             root / "servers", 8001, "http://127.0.0.1:8001",
+                             env=(("IMAGE_ENGINE", image_engine),)))
+    return specs
 
 
 def request(url: str, *, as_json: bool = True):
@@ -314,7 +328,7 @@ def check_environment(specs: list[Service], existing: dict[str, set[int]]) -> No
                 )
             modules = (["uvicorn", "fastapi", "dotenv", "openai", "socksio"]
                        if service.name == "backend" else
-                       ["uvicorn", "fastapi", "torch", "diffusers", "transformers", "accelerate", "PIL", "socksio"])
+                       ["uvicorn", "fastapi", "torch", "torchvision", "diffusers", "transformers", "accelerate", "PIL", "socksio"])
             probe = (
                 "import importlib.util,sys; "
                 f"missing=[name for name in {modules!r} if importlib.util.find_spec(name) is None]; "
@@ -361,7 +375,7 @@ class Launcher:
             try:
                 with finish_registering_process():
                     process = subprocess.Popen(service.command, cwd=service.cwd,
-                                               env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                                               env={**os.environ, "PYTHONUNBUFFERED": "1", **dict(service.env)},
                                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                                text=True, encoding="utf-8", errors="replace", bufsize=1,
                                                start_new_session=True)
@@ -434,7 +448,12 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Check environments and ports without loading the image model.")
     parser.add_argument("--timeout", type=float, default=0, metavar="SECONDS", help="Optional startup deadline; default waits for the image model without a time limit.")
+    parser.add_argument("--image", choices=list(IMAGE_ENGINES),
+                        default=os.environ.get("IMAGE_ENGINE", DEFAULT_IMAGE_ENGINE),
+                        help="Image model to run (default: $IMAGE_ENGINE or ideogram). 'none' skips the image server to save memory.")
     args = parser.parse_args(argv)
+    if args.image not in IMAGE_ENGINES:   # an invalid $IMAGE_ENGINE bypasses argparse's choices check
+        parser.error(f"IMAGE_ENGINE must be one of {', '.join(IMAGE_ENGINES)}, not {args.image!r}")
     if not math.isfinite(args.timeout) or args.timeout < 0:
         parser.error("--timeout must be zero or positive")
     launcher = None
@@ -443,8 +462,13 @@ def main(argv=None) -> int:
     try:
         if not args.check:
             lock = acquire_lock(ROOT / ".logs")
-        specs = services()
-        existing = existing_services(specs)
+        specs = services(image_engine=args.image)
+        # With --image none, an image server left over from a previous run should still be
+        # found and stopped, so its memory is actually freed.
+        image_spec = None
+        if args.image == "none":
+            image_spec = next(s for s in services(image_engine=DEFAULT_IMAGE_ENGINE) if s.name == "image")
+        existing = existing_services(specs + ([image_spec] if image_spec else []))
         check_environment(specs, existing)
         if args.check:
             output("launcher", "Checks passed. No services started and no image model loaded.")
@@ -453,9 +477,16 @@ def main(argv=None) -> int:
                              (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
         signal.signal(signal.SIGTERM, interrupted)
         signal.signal(signal.SIGHUP, interrupted)
+        if image_spec and "image" in existing:
+            stop_existing_services([image_spec])
         launcher = Launcher(specs, ROOT / ".logs", args.timeout)
-        output("launcher", "Starting all three Axiom services fresh. Press Ctrl+C to stop all of them.")
-        output("launcher", "Image model: first run may download about 38 GB; later runs use the model cache.")
+        names = ", ".join(s.name for s in specs)
+        output("launcher", f"Starting Axiom services fresh: {names}. Press Ctrl+C to stop all of them.")
+        if args.image == "none":
+            output("launcher", "Image server skipped (--image none): generate_image will report it's unavailable.")
+        else:
+            output("launcher", f"Image engine: {args.image}. First run may download {IMAGE_ENGINES[args.image]}; "
+                               "later runs use the model cache.")
         launcher.start()
         launcher.wait_until_ready()
         output("launcher", "Axiom is ready: http://localhost:5173")
@@ -477,7 +508,7 @@ def main(argv=None) -> int:
         try:
             if launcher:
                 launcher.stop()
-                output("launcher", "Stopped frontend, backend, image server, and their child processes.")
+                output("launcher", f"Stopped {', '.join(s.name for s in launcher.specs)} and their child processes.")
         finally:
             if lock:
                 lock.close()

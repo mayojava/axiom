@@ -11,6 +11,9 @@ const NOUNS: Record<string, [string, string]> = {
   list_dir: ['folder listed', 'folders listed'],
   read_file: ['file read', 'files read'],
   write_file: ['file written', 'files written'],
+  run_python: ['script run', 'scripts run'],
+  remember: ['fact remembered', 'facts remembered'],
+  transcribe_audio: ['recording transcribed', 'recordings transcribed'],
 }
 
 type Props = {

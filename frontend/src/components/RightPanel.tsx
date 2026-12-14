@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { fileUrl } from '../lib/api'
-import type { WorkspaceFile } from '../lib/types'
+import type { Memory, WorkspaceFile } from '../lib/types'
 import { Icon } from './Icon'
+import { MemoryList } from './MemoryList'
 import { SystemStatus, type SystemStatusProps } from './SystemStatus'
 import { Workspace } from './Workspace'
 
-export type PanelTab = 'preview' | 'workspace' | 'system'
-const TABS: PanelTab[] = ['preview', 'workspace', 'system']
-const TITLES = { preview: 'Preview', workspace: 'Workspace', system: 'System status' }
+export type PanelTab = 'preview' | 'workspace' | 'memory' | 'system'
+const TABS: PanelTab[] = ['preview', 'workspace', 'memory', 'system']
+const TITLES = { preview: 'Preview', workspace: 'Workspace', memory: 'Memory', system: 'System status' }
 type Props = SystemStatusProps & {
+  memories: Memory[]
+  memoryError: string | null
+  onForget: (id: string) => Promise<void>
   open: boolean
   tab: PanelTab
   onTab: (tab: PanelTab) => void
@@ -21,7 +25,7 @@ type Props = SystemStatusProps & {
   onEdit: (file: string) => void
 }
 
-export function RightPanel({ open, tab, onTab, onClose, files, filesError, onRefresh, selectedFile, onPreview, onEdit, ...system }: Props) {
+export function RightPanel({ open, tab, onTab, onClose, files, filesError, onRefresh, selectedFile, onPreview, onEdit, memories, memoryError, onForget, ...system }: Props) {
   const panel = useRef<HTMLElement>(null)
   const [overlay, setOverlay] = useState(() => window.matchMedia('(max-width: 900px)').matches)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -93,6 +97,9 @@ export function RightPanel({ open, tab, onTab, onClose, files, filesError, onRef
         </section>
         <section id="panel-workspace" role="tabpanel" aria-labelledby="tab-workspace" hidden={tab !== 'workspace'}>
           <Workspace files={files} selectedFile={selectedFile} onPreview={onPreview} error={filesError} />
+        </section>
+        <section id="panel-memory" role="tabpanel" aria-labelledby="tab-memory" hidden={tab !== 'memory'}>
+          <MemoryList memories={memories} error={memoryError} onForget={onForget} />
         </section>
         <section id="panel-system" role="tabpanel" aria-labelledby="tab-system" hidden={tab !== 'system'}>
           <SystemStatus {...system} />

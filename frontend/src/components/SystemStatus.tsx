@@ -11,8 +11,8 @@ export function SystemStatus({ health, healthError, connection, lastDone }: Syst
       <h3>Local services</h3>{healthError && health && <span>Last known status</span>}</div>
     <div className="server-list">
       <ServerRow name="Qwen4 35B-A3B" port="8000" icon="cpu" server={health?.servers.qwen} />
-      <ServerRow name="Ideogram 4.6" port="8001" icon="image" server={health?.servers.image} />
-      <ServerRow name="Transcribe 2" port="8002" icon="mic" server={health?.servers.voice} />
+      <ServerRow name={health?.servers.image.model || 'Image model'} port="8001" icon="image" server={health?.servers.image} />
+      <ServerRow name={health?.servers.voice.model || 'Transcribe 2'} port="8002" icon="mic" server={health?.servers.voice} />
     </div>{healthError && <p className="connection-notice" role="status">
       <Icon name="alert" />Backend unreachable</p>}<div className="connection-row">
       <h3>Agent connection</h3>

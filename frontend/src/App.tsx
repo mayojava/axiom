@@ -8,6 +8,7 @@ import { Sidebar } from './components/Sidebar'
 import { TurnView } from './components/TurnView'
 import { useAgent } from './hooks/useAgent'
 import { usePoll } from './hooks/usePoll'
+import { useRecorder } from './hooks/useRecorder'
 import { api } from './lib/api'
 import type { DoneEvent } from './lib/types'
 
@@ -22,11 +23,17 @@ export default function App() {
   const health = usePoll(api.health, 5000)
   const sessions = usePoll(api.sessions)
   const files = usePoll(api.files)
+  const memory = usePoll(api.memory)
   const refreshAfterTurn = useCallback(() => {
     sessions.refresh()
     files.refresh()
     health.refresh()
-  }, [sessions.refresh, files.refresh, health.refresh])
+    memory.refresh() // the agent may have remembered something this turn
+  }, [sessions.refresh, files.refresh, health.refresh, memory.refresh])
+  const forget = useCallback(async (id: string) => {
+    await api.forget(id)
+    await memory.refresh()
+  }, [memory.refresh])
   const agent = useAgent(refreshAfterTurn)
   const [draft, setDraft] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -36,6 +43,33 @@ export default function App() {
   const [selectedFile, setSelectedFile] = useState<string | null>(null)
   const send = (text = draft) => {
     if (agent.send(text)) setDraft('')
+  }
+
+  // ---------- voice: record → backend /transcribe → voice server (other laptop) → send ----------
+  const [transcribing, setTranscribing] = useState(false)
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  const sendRef = useRef(agent.send)
+  sendRef.current = agent.send
+  const recorder = useRecorder({
+    onError: setVoiceError,
+    onRecorded: async (wav) => {
+      setTranscribing(true)
+      try {
+        const text = (await api.transcribe(wav)).trim()
+        if (!text) setVoiceError('Didn’t catch any speech. Try again a little closer to the mic.')
+        // If the agent can't take it right now, keep the words in the box rather than losing them.
+        else if (!sendRef.current(text)) setDraft((current) => (current ? `${current} ${text}` : text))
+      } catch (error) {
+        setVoiceError(error instanceof Error ? error.message : 'Transcription failed.')
+      } finally {
+        setTranscribing(false)
+      }
+    },
+  })
+  const toggleVoice = () => {
+    setVoiceError(null)
+    if (recorder.state === 'recording') recorder.stop()
+    else if (recorder.state === 'idle' && !transcribing) void recorder.start()
   }
   const openPanel = (tab: PanelTab) => {
     setPanelTab(tab)
@@ -125,10 +159,16 @@ export default function App() {
         <section ref={scrollRef} className="conversation-scroll" aria-label="Messages">
           <div className="message-column">{agent.turns.length === 0 ? <EmptyState onPick={(text) => send(text)} disabled={offline || agent.busy} /> : agent.turns.map((turn, index) => <TurnView key={`${agent.sessionId ?? 'new'}-${index}`} turn={turn} running={agent.busy && index === agent.turns.length - 1} onEdit={edit} onPreview={preview} onRespond={agent.respond} />)}</div>
         </section>
-        <div className="composer-area"><Composer value={draft} onChange={setDraft} onSend={() => send()} disabled={offline} busy={agent.busy} />
+        <div className="composer-area"><Composer value={draft} onChange={setDraft} onSend={() => send()} disabled={offline} busy={agent.busy} voice={{
+          state: transcribing ? 'transcribing' : recorder.state,
+          seconds: recorder.seconds,
+          available: Boolean(health.data?.servers.voice.up) && !health.error,
+          error: voiceError,
+          onToggle: toggleVoice,
+        }} />
         </div>
       </main>
-      <RightPanel open={panelOpen} tab={panelTab} onTab={setPanelTab} onClose={() => setPanelOpen(false)} files={files.data ?? []} filesError={files.error} onRefresh={files.refresh} selectedFile={selectedFile} onPreview={preview} onEdit={edit} health={health.data} healthError={health.error} connection={agent.connection} lastDone={lastDone} />
+      <RightPanel open={panelOpen} tab={panelTab} onTab={setPanelTab} onClose={() => setPanelOpen(false)} files={files.data ?? []} filesError={files.error} onRefresh={files.refresh} selectedFile={selectedFile} onPreview={preview} onEdit={edit} health={health.data} healthError={health.error} connection={agent.connection} lastDone={lastDone} memories={memory.data ?? []} memoryError={memory.error} onForget={forget} />
     </div>
   </div>
 }

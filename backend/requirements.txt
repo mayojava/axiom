@@ -6,6 +6,7 @@ tavily-python
 pysocks
 fastapi
 uvicorn[standard]
+python-multipart
 httpx[socks]
 numpy
 pandas

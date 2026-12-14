@@ -1,14 +1,14 @@
 import asyncio
 from contextlib import aclosing
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from app import sessions
+from app import memory, sessions, voice
 from app.agent import events
 from app.approvals import Approvals
-from app.config import APPROVAL_TIMEOUT, FRONTEND_URL, WORKSPACE
+from app.config import APPROVAL_TIMEOUT, FRONTEND_URL, VOICE_MAX_MB, WORKSPACE
 from app.health import check_all
 from app.streaming import stream_agent
 from app.tools.files import safe_path
@@ -55,6 +55,43 @@ def get_session(session_id: str):
     if not s:
         raise HTTPException(404, "session not found")
     return sessions.public(s)
+
+
+# ---------- voice ----------
+
+@app.post('/transcribe')
+async def transcribe(file: UploadFile = File(...), language: str | None = Form(None)):
+    """The browser's mic recording → the voice server (maybe on another laptop) → text.
+
+    The browser only ever talks to this backend; the voice server's address and token
+    stay on this machine.
+    """
+    limit = VOICE_MAX_MB * 1024 * 1024
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, f"Recording is larger than {VOICE_MAX_MB} MB.")
+    if not data:
+        raise HTTPException(400, "The recording is empty.")
+    try:
+        text = await voice.transcribe_bytes(file.filename or "voice.wav", data, language or None)
+    except voice.VoiceError as error:
+        raise HTTPException(error.status, str(error))
+    return {"text": text}
+
+
+# ---------- memory ----------
+
+@app.get('/memory')
+def list_memory():
+    """Facts the agent remembers about the user, newest first."""
+    return list(reversed(memory.all_facts()))
+
+
+@app.delete('/memory/{memory_id}')
+def forget(memory_id: str):
+    if not memory.delete(memory_id):
+        raise HTTPException(404, "memory not found")
+    return {"deleted": memory_id}
 
 
 # ---------- workspace files ----------

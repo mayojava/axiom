@@ -4,6 +4,7 @@ socksio>=1,<2
 python-multipart
 pillow
 torch
+torchvision
 accelerate
 opencv-python-headless
 transformers[torch,audio] @ git+https://github.com/huggingface/transformers

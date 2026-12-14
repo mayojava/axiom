@@ -1,0 +1,7 @@
+# Only what the voice server needs, for the voice laptop (laptop B).
+# Install with: python -m pip install -r requirements-voice.txt
+fastapi
+uvicorn[standard]
+python-multipart
+torch
+transformers[torch,audio] @ git+https://github.com/huggingface/transformers
