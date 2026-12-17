@@ -6,22 +6,25 @@
 
 :root {
   font-synthesis: none;
-  --void: #090c0a;
-  --glass: #0e1510;
-  --glass-hi: #19291e;
-  --well: #101712;
-  --edge: #29372e;
-  --fg: #e3ebe5;
-  --dim: #92a397;
-  --ion: #91e8ad;
-  --ion-deep: #72bf8b;
-  --ion-border: #3e5e48;
-  --flare: #c1eaa8;
-  --ok: #9cdeb1;
-  --warn: #e5be79;
-  --bad: #ed979c;
-  --warning-fill: #241f14;
-  --on-accent: #0d1b11;
+  /* Ember: a warm core on a cool ground. Every colour in this stylesheet is one of these or a mix
+     of two of them, so this block is the theme. The core's drawing (lib/core/render.ts) and the
+     theme-color in index.html hold copies; tests/theme.test.ts fails if they drift. */
+  --void: #0a0811; /* the page */
+  --glass: #100d1a; /* panels */
+  --glass-hi: #1e1930; /* raised and hovered surfaces */
+  --well: #141022; /* the composer, drawers, wells */
+  --edge: #312b49; /* hairlines */
+  --fg: #f1ebe3; /* text */
+  --dim: #a79fb6; /* secondary text */
+  --ion: #ffb561; /* the accent: Axiom, links, focus, send */
+  --ion-deep: #e09543;
+  --ion-border: #674a2f; /* accent hairlines */
+  --flare: #ffe0a6; /* the hottest highlight */
+  --ok: #8fdcae;
+  --warn: #8ecbff; /* asks for you: an approval, a live microphone. Cool, so never mistaken for the accent */
+  --bad: #ff8087; /* broken: errors, and what is offline or unreachable */
+  --on-accent: #24160a; /* text on the accent */
+  --shade: #05030a; /* shadows, and anything darker than the page */
   color-scheme: dark;
 }
 
@@ -111,14 +114,14 @@ button,a,textarea,summary {
   position: fixed;
   z-index: -1;
   inset: 0;
-  background: radial-gradient(ellipse at 48% -15%,#4a7c5112,transparent 58%),linear-gradient(135deg,#0d110e,var(--void) 70%);
+  background: radial-gradient(ellipse at 48% -15%,color-mix(in srgb, var(--ion) 3.7%, transparent),transparent 58%),linear-gradient(135deg,color-mix(in srgb, var(--edge) 12%, var(--void)),var(--void) 70%);
 }
 
 .app-topbar {
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--edge);
-  background: #0b100d;
+  background: color-mix(in srgb, var(--edge) 8%, var(--void));
   flex-shrink: 0;
   min-height: 48px;
   padding: 8px 20px;
@@ -163,7 +166,7 @@ button,a,textarea,summary {
   color: var(--fg);
   line-height: 1.5;
   text-decoration: none;
-  background: #111913;
+  background: var(--well);
   border-radius: 7px;
   box-shadow: none;
   font-size: 12px;
@@ -184,7 +187,7 @@ button,a,textarea,summary {
 }
 
 .secondary-button.is-active {
-  background: #1a2c20;
+  background: color-mix(in srgb, var(--ion) 13%, var(--void));
   border-color: var(--ion-border);
 }
 
@@ -222,7 +225,7 @@ button,a,textarea,summary {
   flex-direction: column;
   align-items: center;
   min-height: 0;
-  background: #080c09;
+  background: color-mix(in srgb, var(--shade) 8%, var(--void));
   border: 0;
   border-right: 1px solid var(--edge);
   border-radius: 0;
@@ -255,7 +258,7 @@ button,a,textarea,summary {
 }
 
 .rail-action.selected {
-  background: #192b1f;
+  background: color-mix(in srgb, var(--ion) 13%, var(--void));
   color: var(--ion);
   box-shadow: none;
 }
@@ -448,7 +451,7 @@ button,a,textarea,summary {
   border: 1px solid var(--edge);
   text-align: left;
   border-radius: 8px;
-  background: #0f1711;
+  background: var(--glass);
   padding: 13px 15px;
   font-size: 13px;
 }
@@ -614,9 +617,9 @@ button,a,textarea,summary {
   overflow-wrap: anywhere;
   line-height: 1.75;
   border-radius: 8px 8px 2px 8px;
-  background: #141f17;
-  border: 1px solid #2d4032;
-  color: #cbdacf;
+  background: color-mix(in srgb, var(--edge) 38%, var(--void));
+  border: 1px solid var(--edge);
+  color: color-mix(in srgb, var(--dim) 27%, var(--fg));
   font-size: 14px;
   padding: 12px 16px;
 }
@@ -647,7 +650,7 @@ button,a,textarea,summary {
 .assistant-content {
   min-width: 0;
   padding-left: 36px;
-  border-left: 1px solid #3b5b43;
+  border-left: 1px solid var(--ion-border);
   margin-left: 13px;
 }
 
@@ -857,8 +860,8 @@ button,a,textarea,summary {
 }
 
 .code-surface {
-  background: #0a100c;
-  color: #c3d6c8;
+  background: color-mix(in srgb, var(--edge) 6%, var(--void));
+  color: color-mix(in srgb, var(--dim) 32%, var(--fg));
 }
 
 .code-surface.text-bad {
@@ -875,17 +878,17 @@ button,a,textarea,summary {
 
 .composer {
   transition: border-color .15s,box-shadow .15s;
-  background: #101912;
-  border: 1px solid #3a5140;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--dim) 18%, var(--edge));
   border-radius: 10px;
-  box-shadow: 0 10px 24px #0000001f;
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--shade) 12%, transparent);
   position: relative;
   padding: 11px 14px 10px;
 }
 
 .composer:focus-within {
-  border-color: #75ad83;
-  box-shadow: 0 0 0 3px #91e8ad08;
+  border-color: color-mix(in srgb, var(--ion) 75%, var(--void));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ion) 3%, transparent);
 }
 
 .composer textarea {
@@ -947,7 +950,7 @@ button,a,textarea,summary {
   align-items: center;
   gap: 7px;
   font-size: 11px;
-  color: #b0c9b8;
+  color: color-mix(in srgb, var(--dim) 55%, var(--fg));
 }
 
 .voice-soon {
@@ -963,7 +966,7 @@ button,a,textarea,summary {
   height: 30px;
   border: 1px solid var(--ion-border);
   border-radius: 50%;
-  background: #132019;
+  background: color-mix(in srgb, var(--edge) 38%, var(--void));
   color: var(--ion);
   transition: border-color .2s,background-color .2s,color .2s;
 }
@@ -981,7 +984,7 @@ button,a,textarea,summary {
 
 .voice-control:not(:disabled):hover .voice-chip {
   border-color: var(--ion);
-  background: #17281e;
+  background: var(--glass-hi);
 }
 
 .send-button {
@@ -1005,9 +1008,9 @@ button,a,textarea,summary {
 }
 
 .send-button:disabled {
-  background: #263a2d;
-  color: #7b9683;
-  border-color: #304c39;
+  background: var(--edge);
+  color: color-mix(in srgb, var(--dim) 84%, var(--void));
+  border-color: color-mix(in srgb, var(--ion) 29%, var(--void));
   box-shadow: none;
 }
 
@@ -1026,9 +1029,9 @@ button,a,textarea,summary {
   display: flex;
   gap: 8px;
   align-items: center;
-  border: 1px solid #51432b;
-  color: var(--warn);
-  background: var(--warning-fill);
+  border: 1px solid color-mix(in srgb, var(--bad) 33%, var(--void));
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, var(--void));
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 12px;
@@ -1061,13 +1064,13 @@ button,a,textarea,summary {
   color: var(--fg);
   top: calc(80px + env(safe-area-inset-top,0px));
   left: 73px;
-  background: #101813;
+  background: var(--well);
   border-radius: 10px;
-  box-shadow: 0 18px 60px #0009;
+  box-shadow: 0 18px 60px color-mix(in srgb, var(--shade) 60%, transparent);
 }
 
 .session-drawer::backdrop {
-  background: #0007;
+  background: color-mix(in srgb, var(--shade) 47%, transparent);
 }
 
 .drawer-heading {
@@ -1146,7 +1149,7 @@ button,a,textarea,summary {
 }
 
 .session-row.active {
-  background: #1b2e21;
+  background: color-mix(in srgb, var(--ion) 14%, var(--void));
   box-shadow: inset 2px 0 var(--ion);
 }
 
@@ -1169,7 +1172,7 @@ button,a,textarea,summary {
   border: 0;
   border-left: 1px solid var(--edge);
   border-radius: 0;
-  background: #0d140f;
+  background: var(--glass);
   box-shadow: none;
 }
 
@@ -1467,12 +1470,12 @@ button,a,textarea,summary {
 
 .status-badge.positive {
   color: var(--ok);
-  background: #152b1c;
+  background: color-mix(in srgb, var(--ok) 12%, var(--void));
 }
 
 .status-badge.working {
   color: var(--ion);
-  background: #183022;
+  background: color-mix(in srgb, var(--ion) 15%, var(--void));
 }
 
 .negative {
@@ -1480,8 +1483,8 @@ button,a,textarea,summary {
 }
 
 .status-badge.negative {
-  color: var(--warn);
-  background: var(--warning-fill);
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, var(--void));
 }
 
 .neutral {
@@ -1490,7 +1493,7 @@ button,a,textarea,summary {
 
 .status-badge.neutral {
   color: var(--dim);
-  background: #1a241e;
+  background: color-mix(in srgb, var(--edge) 55%, var(--void));
 }
 
 .system-content>.connection-notice {
@@ -1596,7 +1599,7 @@ button,a,textarea,summary {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #090f0b;
+  background: var(--void);
   border-color: var(--edge);
 }
 
@@ -1725,7 +1728,7 @@ button,a,textarea,summary {
   border: 1px solid var(--edge);
   border-radius: 5px;
   padding: .1em .35em;
-  background: #17251c;
+  background: color-mix(in srgb, var(--edge) 45%, var(--void));
 }
 
 .answer pre {
@@ -1733,7 +1736,7 @@ button,a,textarea,summary {
   border-radius: 11px;
   padding: 1rem;
   overflow-x: auto;
-  background: #0a100c;
+  background: color-mix(in srgb, var(--edge) 6%, var(--void));
 }
 
 .answer pre code {
@@ -1756,7 +1759,7 @@ button,a,textarea,summary {
 }
 
 .range-track {
-  background: #25382b;
+  background: var(--edge);
 }
 
 .cite {
@@ -1772,13 +1775,13 @@ button,a,textarea,summary {
   font-size: 11px;
   line-height: 1;
   text-decoration: none !important;
-  background: #183021;
-  border-color: #355e40;
+  background: color-mix(in srgb, var(--ion) 15%, var(--void));
+  border-color: var(--ion-border);
   color: var(--ion);
 }
 
 .cite:hover {
-  background: #274c33;
+  background: color-mix(in srgb, var(--ion) 27%, var(--void));
 }
 
 * {
@@ -1819,7 +1822,7 @@ button,a,textarea,summary {
     top: 0;
     bottom: 0;
     width: min(350px,calc(100% - 72px));
-    background: #0d140f;
+    background: var(--glass);
     box-shadow: -8px 4px 35px color-mix(in srgb, var(--ion) 7.84%, transparent);
   }
   .panel-scrim {
@@ -1827,7 +1830,7 @@ button,a,textarea,summary {
     position: absolute;
     inset: 0;
     z-index: 20;
-    background: #0009;
+    background: color-mix(in srgb, var(--shade) 60%, transparent);
     border-radius: 0;
   }
   .conversation-heading h1 {
@@ -2071,7 +2074,7 @@ button,a,textarea,summary {
   width: 2px;
   height: 20px;
   background: var(--ion);
-  box-shadow: 0 0 12px #91e8ad40;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ion) 25%, transparent);
 }
 
 .rail-system{
@@ -2096,7 +2099,7 @@ button,a,textarea,summary {
 
 .approval-run{
   background: var(--warn);
-  color: #291d07;
+  color: color-mix(in srgb, var(--warn) 15%, var(--shade));
 }
 
 /* The Obsidian identity stays quiet around the conversation. */
@@ -2130,7 +2133,7 @@ button,a,textarea,summary {
   position: absolute;
   inset: -12%;
   border-radius: 50%;
-  background: radial-gradient(circle,#91e8ad12,transparent 68%);
+  background: radial-gradient(circle,color-mix(in srgb, var(--ion) 7%, transparent),transparent 68%);
   opacity: .7;
   pointer-events: none;
 }
@@ -2138,7 +2141,7 @@ button,a,textarea,summary {
   width: 66%;
   height: 66%;
   border-radius: 50%;
-  background: radial-gradient(ellipse at 34% 25%,#8ac69a,#346e45 35%,#12291a 70%,#060d08);
+  background: radial-gradient(ellipse at 34% 25%,color-mix(in srgb, var(--ion) 84%, var(--void)),color-mix(in srgb, var(--ion) 42%, var(--void)) 35%,color-mix(in srgb, var(--ion) 13%, var(--void)) 70%,color-mix(in srgb, var(--shade) 35%, var(--void)));
 }
 .voice-orb[data-rendered='true'] .orb-fallback { visibility: hidden; }
 .orb-anchor {
@@ -2148,11 +2151,11 @@ button,a,textarea,summary {
   height: 1px;
   background: var(--ion);
   opacity: .55;
-  box-shadow: 0 0 12px #91e8ad50;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ion) 31%, transparent);
 }
 .phase-offline { opacity: .6; }
-.phase-waiting .orb-atmosphere { background: radial-gradient(circle,#e5be7915,transparent 68%); }
-.phase-listening .orb-atmosphere { background: radial-gradient(circle,#c1eaa81c,transparent 68%); opacity: 1; }
+.phase-waiting .orb-atmosphere { background: radial-gradient(circle,color-mix(in srgb, var(--warn) 8%, transparent),transparent 68%); }
+.phase-listening .orb-atmosphere { background: radial-gradient(circle,color-mix(in srgb, var(--flare) 11%, transparent),transparent 68%); opacity: 1; }
 .phase-working .orb-atmosphere { opacity: 1; }
 
 /* ---------- the core moving between its places ----------
@@ -2315,7 +2318,7 @@ button,a,textarea,summary {
 }
 .voice-control.is-recording .voice-chip {
   border-color: var(--warn);
-  background: #2c2412;
+  background: color-mix(in srgb, var(--warn) 15%, var(--void));
   color: var(--warn);
   animation: voice-live 1.4s ease-out infinite;
 }

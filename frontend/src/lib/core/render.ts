@@ -22,15 +22,22 @@ export type CoreContext = Pick<
   'clearRect' | 'createRadialGradient' | 'fillRect' | 'beginPath' | 'closePath' | 'arc' | 'ellipse' | 'moveTo' | 'lineTo' | 'stroke' | 'fill' | 'fillStyle' | 'strokeStyle' | 'lineWidth'
 >
 
-/** "r,g,b" for each phase. */
+/**
+ * "r,g,b" for each phase. A canvas cannot read the stylesheet, so these are copies of its
+ * variables: --ion, --flare, --warn, and for offline --dim mixed 67% into --edge.
+ * tests/theme.test.ts fails if a copy drifts, or if this file draws in any other colour.
+ */
 export const CORE_COLOURS: Record<CorePhase, string> = {
-  idle: '145,232,173',
-  thinking: '145,232,173',
-  working: '145,232,173',
-  listening: '193,234,168',
-  waiting: '201,192,137',
-  offline: '108,133,116',
+  idle: '255,181,97',
+  thinking: '255,181,97',
+  working: '255,181,97',
+  listening: '255,224,166',
+  waiting: '142,203,255',
+  offline: '128,121,146',
 }
+
+/** "r,g,b" for the glass body, from its lit upper left to its rim: --edge, --well, --shade. */
+export const CORE_BODY = ['49,43,73', '20,16,34', '5,3,10'] as const
 
 const TAU = Math.PI * 2
 const ORBIT_ARCS = [[0.15, 2.25], [3.4, 5.25]] as const
@@ -89,9 +96,9 @@ export function drawCore(context: CoreContext, size: number, frame: CoreFrame): 
 
   // The dark glass body, lit from the upper left.
   const body = context.createRadialGradient(centre - radius * 0.35, centre - radius * 0.5, 0, centre, centre, radius)
-  body.addColorStop(0, 'rgba(39,70,44,.68)')
-  body.addColorStop(0.48, 'rgba(12,31,18,.85)')
-  body.addColorStop(1, 'rgba(3,10,5,.9)')
+  body.addColorStop(0, `rgba(${CORE_BODY[0]},.68)`)
+  body.addColorStop(0.48, `rgba(${CORE_BODY[1]},.85)`)
+  body.addColorStop(1, `rgba(${CORE_BODY[2]},.9)`)
   context.fillStyle = body
   context.beginPath()
   context.arc(centre, centre, radius, 0, TAU)

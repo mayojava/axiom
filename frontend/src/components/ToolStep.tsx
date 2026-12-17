@@ -22,8 +22,8 @@ export function ToolStep({ call, result, waiting = false }: { call: ToolCallEven
         <span className="font-mono text-[12.5px] text-ion shrink-0">{call.name}</span>
         <span className="text-[13px] text-dim truncate flex-1 min-w-0">{argsSummary(call.args)}</span>
         {running ? (
-          <span className="flex items-center gap-1.5 font-mono text-[10.5px] text-warn shrink-0">
-            <span className="w-3 h-3 rounded-full border border-warn border-t-transparent spin" />
+          <span className={`flex items-center gap-1.5 font-mono text-[10.5px] shrink-0 ${waiting ? 'text-warn' : 'text-ion'}`}>
+            <span className={`w-3 h-3 rounded-full border border-t-transparent spin ${waiting ? 'border-warn' : 'border-ion'}`} />
             {waiting ? 'needs approval' : 'running'}
           </span>
         ) : (

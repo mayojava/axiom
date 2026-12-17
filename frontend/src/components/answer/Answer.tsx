@@ -51,7 +51,7 @@ export function Answer({ text, reads }: Props) {
           // Broken JSON or the wrong shape: show the raw text, labelled, instead of nothing.
           return (
             <div>
-              <div className="hud-label mb-1 text-warn">couldn't draw this {lang} block</div>
+              <div className="hud-label mb-1 text-bad">couldn't draw this {lang} block</div>
               <pre>{children}</pre>
             </div>
           )
