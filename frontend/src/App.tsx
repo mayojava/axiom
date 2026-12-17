@@ -185,6 +185,8 @@ export default function App() {
     checking: !health.data && !health.error,
     turn: currentTurn,
     voice: transcribing ? 'transcribing' : recorder.state,
+    countdown: recorder.countdown,
+    sendsOnPause: recorder.sendsOnPause,
   })
   const place = corePlace(agent.turns.length, agent.busy, lineInView)
 
@@ -225,6 +227,8 @@ export default function App() {
         <div className="composer-area"><Composer value={draft} onChange={typeDraft} onSend={() => send()} disabled={offline} busy={agent.busy} voice={{
           state: transcribing ? 'transcribing' : recorder.state,
           seconds: recorder.seconds,
+          countdown: recorder.countdown,
+          sendsOnPause: recorder.sendsOnPause,
           available: Boolean(health.data?.servers.voice.up) && !health.error,
           error: voiceError,
           onToggle: toggleVoice,
