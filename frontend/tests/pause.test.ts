@@ -13,9 +13,15 @@ function recording() {
   let state: PauseState = NOTHING_HEARD
   let at = 1000
   let counted = false
+  let firstAt: number | null = null
+  let zeroAt: number | null = null
   const take = (level: number, visible: boolean) => {
     state = hear(state, level, at, visible)
-    if (secondsLeft(state) !== null) counted = true
+    const left = secondsLeft(state)
+    if (left === null) return
+    counted = true
+    firstAt ??= at
+    if (left === 0) zeroAt ??= at
   }
   const self = {
     /** `ms` of readings at one level, a tick apart. */
@@ -34,6 +40,8 @@ function recording() {
     left: () => secondsLeft(state),
     /** Whether a countdown has shown at any reading so far. */
     counted: () => counted,
+    /** From the first moment a countdown showed to the first moment one ran out, or null if none has run out. */
+    shown: () => (firstAt === null || zeroAt === null ? null : zeroAt - firstAt),
   }
   return self
 }
@@ -99,6 +107,18 @@ test('a click during the quiet starts the quiet again', () => {
   assert.equal(r.hears(QUIET, TICK).left(), FROM)
 })
 
+test('a click before you speak does not stop your voice being heard', () => {
+  const r = recording().hears(QUIET, 1000).hears(0.9, TICK).hears(QUIET, 500).hears(VOICE, 1000).hears(QUIET, PAUSE.quietMs - TICK)
+  assert.equal(r.counted(), false)
+  assert.equal(r.hears(QUIET, TICK).left(), FROM)
+})
+
+test('a voice that falls back to exactly the level it rose above has stopped', () => {
+  const r = recording().hears(QUIET, 1000).hears(VOICE, 1000).hears(PAUSE.floor, PAUSE.quietMs - TICK)
+  assert.equal(r.counted(), false)
+  assert.equal(r.hears(PAUSE.floor, TICK).left(), FROM)
+})
+
 test('steady room noise is not a voice', () => {
   assert.equal(recording().hears(hum, 60_000).counted(), false)
 })
@@ -106,7 +126,9 @@ test('steady room noise is not a voice', () => {
 test('a sound too faint to be speech is never a voice', () => {
   const faint = PAUSE.floor - 0.01 // well above this quiet room, and still under the floor
   assert.ok(faint > QUIET + PAUSE.margin)
-  assert.equal(recording().hears(QUIET, 1000).hears(faint, 3000).hears(QUIET, 30_000).counted(), false)
+  for (const ms of [1000, 3000]) {
+    assert.equal(recording().hears(QUIET, 1000).hears(faint, ms).hears(QUIET, 30_000).counted(), false, `faint for ${ms} ms`)
+  }
 })
 
 test('a room whose noise swells a little is still only a room', () => {
@@ -130,6 +152,12 @@ test('one odd low reading does not set the room', () => {
   assert.equal(recording().hears(hum, 1000).hears(0, TICK).hears(hum, 30_000).counted(), false)
 })
 
+test('one odd low reading does not hold up the pause', () => {
+  const r = recording().hears(hum, 2000).hears(0.75, 2000).hears(hum, 500).hears(0, TICK).hears(hum, PAUSE.quietMs - 500 - 2 * TICK)
+  assert.equal(r.counted(), false)
+  assert.equal(r.hears(hum, TICK).left(), FROM)
+})
+
 test('a sound that was already on when the microphone opened is not a voice', () => {
   assert.equal(recording().hears(0.6, 5000).hears(QUIET, 30_000).counted(), false)
 })
@@ -142,6 +170,57 @@ test('talk already under way when the microphone opens is heard once the room is
 
 test('the first readings after the microphone opens are left out', () => {
   const r = recording().hears(0, PAUSE.settleMs - TICK).hears(hum, 60_000)
+  assert.equal(r.counted(), false)
+})
+
+test('a pause is found in a noisy room though the microphone’s first readings were silent', () => {
+  const r = recording().hears(0, PAUSE.settleMs - TICK).hears(hum, 200).hears(0.75, 1000).hears(hum, PAUSE.quietMs - TICK)
+  assert.equal(r.counted(), false)
+  assert.equal(r.hears(hum, TICK).left(), FROM)
+})
+
+test('a microphone that starts silent and then picks up the room has not heard a voice', () => {
+  for (const silent of [200, 300, 2000]) {
+    assert.equal(recording().hears(0, silent).hears(hum, 60_000).counted(), false, `silent for its first ${silent} ms`)
+  }
+})
+
+test('room noise that fades in is not a voice', () => {
+  const fadesIn = (index: number) => (index < 7 ? index * 0.05 : hum(index)) // 350 ms from nothing up to the fan
+  assert.equal(recording().hears(fadesIn, 60_000).counted(), false)
+})
+
+test('a reading dropped in a noisy room’s first moments does not make the noise a voice', () => {
+  const dropped = (index: number) => (index === 3 ? 0 : hum(index))
+  assert.equal(recording().hears(dropped, 60_000).counted(), false)
+})
+
+test('noise a slow microphone brought in is not a voice when it stops much later', () => {
+  assert.equal(recording().hears(0, 300).hears(hum, 20_000).hears(QUIET, 30_000).counted(), false)
+})
+
+test('a sentence spoken without a break, trailing off at its end, is heard when it ends', () => {
+  const fluent = (index: number) => (index % 8 === 7 ? 0.5 : 0.7 + (index % 2 ? 0.04 : -0.04)) // words run together: only a shallow dip between them
+  const r = recording().hears(QUIET, 1000).hears(fluent, 2600).hears(0.58, 600)
+  assert.equal(r.counted(), false)
+  assert.equal(r.hears(QUIET, PAUSE.quietMs).counted(), true)
+})
+
+test('nothing is sent without the whole countdown showing, whatever a slow microphone and a dropped reading do', () => {
+  for (let ms = 250; ms <= 8000; ms += 250) {
+    const r = recording().hears(0, 300).hears(hum, ms).hears(0, TICK).hears(hum, 10_000)
+    assert.ok(r.shown() === null || r.shown() === PAUSE.countdownMs, `a reading dropped ${ms} ms into the noise: the countdown showed for ${r.shown()} ms`)
+  }
+})
+
+test('a voice still sounding when the page went out of sight is heard once you are back', () => {
+  const r = recording().hears(QUIET, 1000).hears(VOICE, 1000).hears(VOICE, 2000, false).hears(QUIET, PAUSE.quietMs)
+  assert.equal(r.counted(), false)
+  assert.equal(r.hears(QUIET, TICK).left(), FROM)
+})
+
+test('noise that has become the room is still the room after the page has been out of sight', () => {
+  const r = recording().hears(0, 300).hears(hum, 6000).hears(hum, 1000, false).hears(hum, 500).hears(0, TICK).hears(hum, 10_000)
   assert.equal(r.counted(), false)
 })
 

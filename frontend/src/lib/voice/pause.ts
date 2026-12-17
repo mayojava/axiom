@@ -23,11 +23,13 @@ export type PauseState = {
   latest: number // when the stream's latest reading was taken
   recent: readonly Reading[] // the stream's readings of the last windowMs, which the room is judged from
   soundSince: number | null // when the present run of sounds began
+  soundBar: number // the level that run rose above; 0 while there is no run
+  heldBar: number // the level a run that lasted holdMs rose above, until it is forgotten; 0 while there is none
   quietSince: number // when the quiet began: the latest sound, or else the start of the stream
 }
 
 /** What every recording starts with. */
-export const NOTHING_HEARD: PauseState = { heard: false, started: null, latest: 0, recent: [], soundSince: null, quietSince: 0 }
+export const NOTHING_HEARD: PauseState = { heard: false, started: null, latest: 0, recent: [], soundSince: null, soundBar: 0, heldBar: 0, quietSince: 0 }
 
 /** The room's own level: a little above the quietest of the recent readings. */
 function roomLevel(readings: readonly Reading[]): number {
@@ -40,29 +42,42 @@ function roomLevel(readings: readonly Reading[]): number {
  * clock that only goes forward, and whether the page was visible. Returns what is remembered next.
  */
 export function hear(state: PauseState, loudness: number, at: number, visible = true): PauseState {
-  // Out of sight, nothing is counted and the stream of readings is broken. Only "heard" is kept.
-  if (!visible) return { ...NOTHING_HEARD, heard: state.heard }
+  // Out of sight, nothing is counted and the stream of readings is broken. What is kept is
+  // whether a voice has been heard, and the level a sound that held has still to fall back to.
+  if (!visible) return { ...NOTHING_HEARD, heard: state.heard, heldBar: state.heldBar }
 
   // The first reading, the first one back in view, or the first after a stall starts a new
   // stream. It is not judged; the quiet is measured from it and the room is learnt afresh.
   if (state.started === null || at - state.latest > PAUSE.gapMs) {
-    return { ...NOTHING_HEARD, heard: state.heard, started: at, latest: at, quietSince: at }
+    return { ...NOTHING_HEARD, heard: state.heard, heldBar: state.heldBar, started: at, latest: at, quietSince: at }
   }
 
   // A microphone that has just opened is not judged, and does not count toward the room.
   if (at - state.started < PAUSE.settleMs) return { ...state, latest: at }
 
   const recent = [...state.recent.filter((reading) => at - reading.at <= PAUSE.windowMs), { at, level: loudness }]
-  const sound = loudness > Math.max(PAUSE.floor, roomLevel(recent) + PAUSE.margin)
-  // Any sound ends the quiet. Only sounds that keep coming for holdMs are a voice, and that is
-  // judged as it happens, never looking back: a noise that was already on is not a voice.
+  const bar = Math.max(PAUSE.floor, roomLevel(recent) + PAUSE.margin)
+  const sound = loudness > bar
+  // Any sound ends the quiet. A voice is a sound that starts, lasts and stops: a run of sounds
+  // that keeps coming for holdMs has held, and a voice has been heard once the level falls back
+  // to, or under, the level that run rose above. A noise that comes on and stays never falls
+  // back, so it is not a voice: a fan, heard only once a slow microphone has started, becomes
+  // the room instead. Nor is a noise that was already on, because only a sound that is heard to
+  // begin is judged. The fall may come after the run is over (a sentence said without a break
+  // outlasts the room's memory, and trails off), but what held is forgotten once the quiet has
+  // run for quietMs: by then it has become the room, and no countdown starts part-way.
   const soundSince = sound ? (state.soundSince ?? at) : null
+  const soundBar = sound ? (state.soundSince === null ? bar : state.soundBar) : 0
+  const holds = soundSince !== null && at - soundSince >= PAUSE.holdMs
+  const held = at - state.quietSince < PAUSE.quietMs ? state.heldBar : 0
   return {
-    heard: state.heard || (soundSince !== null && at - soundSince >= PAUSE.holdMs),
+    heard: state.heard || (held > 0 && loudness <= held),
     started: state.started,
     latest: at,
     recent,
     soundSince,
+    soundBar,
+    heldBar: holds ? soundBar : held,
     quietSince: sound ? at : state.quietSince,
   }
 }
