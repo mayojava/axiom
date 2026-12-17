@@ -1,11 +1,14 @@
 import { useEffect, useRef } from 'react'
 import type { RecorderState } from '../hooks/useRecorder'
 import { clock } from '../lib/format'
+import { listeningPlaceholder, voiceHint, voiceLabel } from '../lib/voice/wording'
 import { Icon, type IconName } from './Icon'
 
 export type VoiceProps = {
   state: RecorderState | 'transcribing'
   seconds: number
+  countdown: number | null // whole seconds before a pause sends the recording; null while nothing counts down
+  sendsOnPause: boolean // a pause can be heard, so the recording sends itself; without that, only Stop sends it
   available: boolean // the voice server is up
   error: string | null
   onToggle: () => void
@@ -30,7 +33,9 @@ export function Composer({ value, onChange, onSend, disabled, busy, voice }: Pro
   const working = voice.state === 'processing' || voice.state === 'transcribing'
   // While recording, the button must stay usable so you can always stop.
   const voiceDisabled = !recording && (working || disabled || busy || !voice.available)
-  const voiceLabel = recording ? `Stop · ${clock(voice.seconds)}` : working ? 'Transcribing…' : 'Voice'
+  const voiceName = recording
+    ? voice.countdown === null ? `Stop recording (${clock(voice.seconds)})` : `Sending in ${voice.countdown}. Stop recording and send now`
+    : working ? 'Transcribing' : 'Start voice message'
   const voiceTitle = !voice.available && !recording
     ? 'The voice server is offline. Check it’s running on the voice laptop.'
     : recording ? 'Stop recording and send' : 'Record a voice message'
@@ -38,7 +43,7 @@ export function Composer({ value, onChange, onSend, disabled, busy, voice }: Pro
   return <div className="composer-wrap">
     <form onSubmit={(event) => { event.preventDefault(); onSend() }} className="composer">
       <label htmlFor="prompt" className="sr-only">Message Axiom</label>
-      <textarea id="prompt" ref={ref} rows={1} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onSend() } }} placeholder={disabled ? 'Connecting to the agent…' : recording ? 'Listening… click Stop when you’re done.' : 'Your next move starts here.'} />
+      <textarea id="prompt" ref={ref} rows={1} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onSend() } }} placeholder={disabled ? 'Connecting to the agent…' : recording ? listeningPlaceholder(voice.sendsOnPause) : 'Your next move starts here.'} />
       <div className="composer-controls">
         <div className="capability-list" aria-label="Available capabilities">{TOOLS.map((tool) => <span key={tool.name}>
           <Icon name={tool.icon} />{tool.name}</span>)}</div>
@@ -49,11 +54,11 @@ export function Composer({ value, onChange, onSend, disabled, busy, voice }: Pro
             disabled={voiceDisabled}
             onClick={voice.onToggle}
             aria-pressed={recording}
-            aria-label={recording ? `Stop recording (${clock(voice.seconds)})` : working ? 'Transcribing' : 'Start voice message'}
+            aria-label={voiceName}
             title={voiceTitle}
           >
             <span className={`voice-chip ${voice.available || recording ? '' : 'off'}`} aria-hidden="true"><Icon name="mic" /></span>
-            <span>{voiceLabel}{!voice.available && !recording && !working && <span className="voice-soon"> · offline</span>}</span>
+            <span>{voiceLabel(voice.state, voice.seconds, voice.countdown)}{!voice.available && !recording && !working && <span className="voice-soon"> · offline</span>}</span>
           </button>
           <button type="submit" disabled={disabled || busy || recording || working || !value.trim()} className="send-button">
             <Icon name="arrow" />
@@ -64,6 +69,6 @@ export function Composer({ value, onChange, onSend, disabled, busy, voice }: Pro
     </form>
     {voice.error
       ? <p className="inline-error voice-error" role="alert">{voice.error}</p>
-      : <p className="composer-hint">Enter to send <span>·</span> Shift+Enter for a new line <span>·</span> Voice records until you click Stop</p>}
+      : <p className="composer-hint">Enter to send <span>·</span> Shift+Enter for a new line <span>·</span> {voiceHint(voice.sendsOnPause)}</p>}
   </div>
 }

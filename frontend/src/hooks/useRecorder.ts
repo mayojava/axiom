@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { watchLevel } from '../lib/core/meter'
+import { canWatchLevel, watchLevel } from '../lib/core/meter'
+import { hear, NOTHING_HEARD, PAUSE, secondsLeft } from '../lib/voice/pause'
 import { encodeWav, toMono16k } from '../lib/wav'
 
 export type RecorderState = 'idle' | 'recording' | 'processing'
@@ -13,15 +14,22 @@ type Handlers = {
 }
 
 /**
- * Push-to-talk recording from the microphone.
- * start() asks for the mic and begins; stop() ends it. Every finished recording, whether
- * stopped by you or by the time limit, arrives through onRecorded (or onError).
+ * Recording from the microphone.
+ * start() asks for the mic and begins. The recording ends when you call stop(), when the time
+ * limit is reached, or when you pause: quiet after your voice starts a countdown, and when that
+ * runs out the recording is stopped just as stop() stops it. However it ended, it arrives
+ * through onRecorded (or onError).
+ * `countdown` is the whole seconds left before a pause sends the recording, and null while
+ * nothing is counting down. `sendsOnPause` says whether a pause can be heard at all: that takes
+ * the microphone's level readings, and without them stop() is the only way to send.
  * The browser only asks for microphone permission the first time.
  * While recording, onLevel (if given) hears how loud the microphone is about twenty times a second.
  */
 export function useRecorder({ onRecorded, onError, onLevel }: Handlers) {
   const [state, setState] = useState<RecorderState>('idle')
   const [seconds, setSeconds] = useState(0)
+  const [countdown, setCountdown] = useState<number | null>(null)
+  const [sendsOnPause, setSendsOnPause] = useState(canWatchLevel)
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
   const discard = useRef(false)
@@ -83,6 +91,7 @@ export function useRecorder({ onRecorded, onError, onLevel }: Handlers) {
     rec.onstop = async () => {
       const recording = new Blob(chunks.current, { type: rec.mimeType })
       releaseMic()
+      setCountdown(null)
       if (discard.current) {
         setState('idle')
         return
@@ -102,13 +111,30 @@ export function useRecorder({ onRecorded, onError, onLevel }: Handlers) {
 
     recorder.current = rec
     rec.start()
-    if (handlers.current.onLevel) stopLevel.current = watchLevel(stream, (level) => handlers.current.onLevel?.(level))
+    // What the pause detector remembers, and whether this recording has had a level reading yet.
+    // Both belong to this one recording, so the next one starts having heard nothing.
+    let memory = NOTHING_HEARD
+    let metered = false
+    stopLevel.current = watchLevel(stream, (level, loudness) => {
+      handlers.current.onLevel?.(level)
+      if (rec.state !== 'recording') return // the closing report, or a reading that lands after the stop
+      if (!metered) {
+        metered = true
+        setSendsOnPause(true)
+      }
+      memory = hear(memory, loudness, performance.now(), document.visibilityState === 'visible')
+      const left = secondsLeft(memory)
+      if (left === 0) rec.stop() // the countdown has run out → onstop → onRecorded, as with stop()
+      else setCountdown(left)
+    })
     setSeconds(0)
     setState('recording')
     const began = Date.now()
     timer.current = setInterval(() => {
       const elapsed = Math.floor((Date.now() - began) / 1000)
       setSeconds(elapsed)
+      // No reading in all this time: the meter is not working, so a pause cannot be heard.
+      if (!metered && Date.now() - began >= PAUSE.quietMs) setSendsOnPause(false)
       if (elapsed >= MAX_SECONDS && rec.state === 'recording') rec.stop() // → onstop → onRecorded
     }, 250)
   }, [])
@@ -125,5 +151,5 @@ export function useRecorder({ onRecorded, onError, onLevel }: Handlers) {
     else releaseMic()
   }, [])
 
-  return { state, seconds, start, stop, cancel }
+  return { state, seconds, countdown, sendsOnPause, start, stop, cancel }
 }

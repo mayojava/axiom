@@ -89,6 +89,16 @@ test('says it is transcribing once the recording stops', () => {
   }
 })
 
+test('says it will send when you pause, when the recorder can hear one', () => {
+  assert.deepEqual(copy({ ...ready, voice: 'recording', sendsOnPause: true }), ['listening', 'Listening', 'I’ll send when you pause.'])
+})
+
+test('counts down under Listening, and nowhere else', () => {
+  assert.deepEqual(copy({ ...ready, voice: 'recording', sendsOnPause: true, countdown: 2 }), ['listening', 'Listening', 'Sending in 2… speak to keep going.'])
+  assert.deepEqual(copy({ ...ready, voice: 'transcribing', sendsOnPause: true, countdown: 1 }), ['thinking', 'Transcribing', 'Turning your voice into text.'])
+  assert.deepEqual(copy({ ...ready, sendsOnPause: true, countdown: 1 }), ['idle', 'Intelligence ready', 'Ready for your next move.'])
+})
+
 test('says it is checking while the first health check is out', () => {
   assert.deepEqual(copy({ ...ready, modelReady: false, checking: true }), ['offline', 'Checking services', 'Checking your local intelligence engine…'])
 })

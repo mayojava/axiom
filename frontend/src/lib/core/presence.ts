@@ -2,6 +2,7 @@
 // No React and no DOM in here, so it can be tested with plain Node (see frontend/tests).
 import type { Connection } from '../../hooks/useAgent'
 import type { AgentEvent, ToolCallEvent, Turn } from '../types'
+import { listeningDetail } from '../voice/wording'
 
 export type CorePhase = 'idle' | 'listening' | 'thinking' | 'working' | 'waiting' | 'offline'
 
@@ -17,6 +18,8 @@ export type PresenceInput = {
   checking: boolean // the first health check has not come back yet
   turn?: Turn // the latest turn
   voice?: VoiceState
+  countdown?: number | null // whole seconds before a pause sends the recording; null while nothing counts down
+  sendsOnPause?: boolean // the recorder can hear a pause; without that, Stop is the only way to send
 }
 
 export type Presence = {
@@ -54,7 +57,7 @@ function runningCall(turn?: Turn) {
 const plain = (phase: CorePhase, label: string, detail: string): Presence => ({ phase, label, detail, headline: label, subject: '' })
 
 /** The first condition that holds wins, so a lost connection outranks a running turn, which outranks a recording. */
-export function describePresence({ connection, busy, modelReady, checking, turn, voice = 'idle' }: PresenceInput): Presence {
+export function describePresence({ connection, busy, modelReady, checking, turn, voice = 'idle', countdown = null, sendsOnPause = false }: PresenceInput): Presence {
   if (connection !== 'open') {
     return plain('offline', connection === 'connecting' ? 'Connecting' : 'Agent offline', 'Connecting to the agent server…')
   }
@@ -66,7 +69,7 @@ export function describePresence({ connection, busy, modelReady, checking, turn,
     const detail = Object.hasOwn(ACTIVITY, running.name) ? ACTIVITY[running.name] : 'Working on your request.'
     return { phase: 'working', label: 'Intelligence active', detail, headline: detail.replace(/\.$/, ''), subject: subjectOf(running) }
   }
-  if (voice === 'recording') return plain('listening', 'Listening', 'Click Stop when you’re done.')
+  if (voice === 'recording') return plain('listening', 'Listening', listeningDetail(sendsOnPause, countdown))
   if (voice === 'processing' || voice === 'transcribing') return plain('thinking', 'Transcribing', 'Turning your voice into text.')
   if (!modelReady) {
     return checking
