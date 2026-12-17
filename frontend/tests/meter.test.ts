@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { watchLevel } from '../src/lib/core/meter'
+import { canWatchLevel, watchLevel } from '../src/lib/core/meter'
 
 // Stand-ins for the two browser features the meter uses: the interval timer and Web Audio.
 type Ticker = { tick: (times?: number) => void; running: () => number }
-type Audio = { opened: number; closed: number; connected: number; disconnected: number }
+type Audio = { opened: number; closed: number; connected: number; disconnected: number; state: 'running' | 'suspended' }
 
 const real = { setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval, AudioContext: (globalThis as Record<string, unknown>).AudioContext }
 const stream = {} as MediaStream
@@ -30,11 +30,13 @@ function standInTimers(): Ticker {
 }
 
 /** Web Audio whose microphone sits at a steady level, in decibels below full scale. */
-function standInAudio(decibels: number, fault: 'none' | 'refuses' | 'no source' | 'no reading' = 'none'): Audio {
-  const counts: Audio = { opened: 0, closed: 0, connected: 0, disconnected: 0 }
+function standInAudio(decibels: number, fault: 'none' | 'refuses' | 'no source' | 'no reading' | 'suspended' = 'none'): Audio {
+  const counts: Audio = { opened: 0, closed: 0, connected: 0, disconnected: 0, state: fault === 'suspended' ? 'suspended' : 'running' }
   const amplitude = 10 ** (decibels / 20)
   class FakeAudioContext {
-    state = 'running'
+    get state() {
+      return counts.state
+    }
     constructor() {
       if (fault === 'refuses') throw new Error('Web Audio is not allowed here')
       counts.opened++
@@ -164,4 +166,41 @@ test('a listener that throws does not stop the meter', () => {
   })
   assert.doesNotThrow(() => timers.tick(3))
   assert.equal(calls, 3)
+})
+
+test('reports how loud each reading was, beside the eased level', () => {
+  audio = standInAudio(-32) // half loudness
+  const heard: [number, number][] = []
+  watchLevel(stream, (level, loudness) => heard.push([level, loudness]))
+  timers.tick(3)
+  assert.equal(heard.length, 3)
+  for (const [level, loudness] of heard) {
+    assert.ok(Math.abs(loudness - 0.5) < 1e-6, `the loudness was ${loudness}`)
+    assert.ok(level > 0 && level < loudness, `the eased level ${level} had already caught up`)
+  }
+})
+
+test('stopping reports zero for the loudness too', () => {
+  const heard: [number, number][] = []
+  const stop = watchLevel(stream, (level, loudness) => heard.push([level, loudness]))
+  timers.tick(2)
+  stop()
+  assert.deepEqual(heard.at(-1), [0, 0])
+})
+
+test('reports nothing until the audio context is running', () => {
+  audio = standInAudio(-12, 'suspended')
+  const levels: number[] = []
+  watchLevel(stream, (level) => levels.push(level))
+  timers.tick(10)
+  assert.deepEqual(levels, [])
+  audio.state = 'running'
+  timers.tick(2)
+  assert.equal(levels.length, 2)
+})
+
+test('says whether the level can be watched here', () => {
+  assert.equal(canWatchLevel(), true)
+  delete (globalThis as Record<string, unknown>).AudioContext
+  assert.equal(canWatchLevel(), false)
 })
