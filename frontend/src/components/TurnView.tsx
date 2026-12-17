@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { pageReads } from '../lib/citations'
+import type { Presence } from '../lib/core/presence'
 import { duration } from '../lib/format'
 import type { AgentEvent, ApprovalRequestEvent, DoneEvent, ToolCallEvent, ToolResultEvent, Turn } from '../lib/types'
 import { Answer } from './answer/Answer'
@@ -7,19 +8,26 @@ import { ApprovalCard } from './ApprovalCard'
 import { ImageCard, ImagePlaceholder } from './ImageCard'
 import { MissionLog } from './MissionLog'
 import { ToolStep } from './ToolStep'
+import { WorkingLine } from './WorkingLine'
 import { Logo } from './Brand'
 import { Icon } from './Icon'
 
 type Props = {
   turn: Turn
   running: boolean
+  presence?: Presence // what Axiom is doing; given only for the turn that is running
+  coreInLine?: boolean // the core is in this turn's working line, not docked in the header
+  onLineSeen?: (inView: boolean) => void // told when the working line scrolls into or out of view
   onEdit: (file: string) => void
   onPreview: (file: string) => void
   onRespond: (id: string, approved: boolean) => void
 }
 
 /** One exchange: the user's message, then the agent's trace, images and answer. */
-export function TurnView({ turn, running, onEdit, onPreview, onRespond }: Props) {
+export function TurnView({ turn, running, presence, coreInLine = true, onLineSeen = ignore, onEdit, onPreview, onRespond }: Props) {
+  // A turn that was running when it first appeared is one the user is watching: its answer
+  // rises into place. Turns from a reopened conversation are simply there.
+  const [live] = useState(running)
   const { calls, results, images, answers, errors, done, requests, answered } = useMemo(
     () => group(turn.events),
     [turn.events],
@@ -42,12 +50,12 @@ export function TurnView({ turn, running, onEdit, onPreview, onRespond }: Props)
             </span>
           ) : pending.length ? (
             <span className="hud-label text-warn blink">waiting for you</span>
-          ) : running ? (
-            <span className="hud-label blink">{calls.length ? 'working' : 'thinking'}</span>
           ) : null}
         </div>
 
         <div className="assistant-content">
+          {running && presence && <WorkingLine presence={presence} started={turn.started} showCore={coreInLine} onSeen={onLineSeen} />}
+
           <MissionLog calls={calls} results={results} done={done} running={running}>
             <div className="trace space-y-2">
               {calls.map((c) => (
@@ -62,7 +70,9 @@ export function TurnView({ turn, running, onEdit, onPreview, onRespond }: Props)
           ))}
 
           {answers.map((text, i) => (
-            <Answer key={i} text={text} reads={reads} />
+            <div key={i} className={live ? 'is-arriving' : undefined}>
+              <Answer text={text} reads={reads} />
+            </div>
           ))}
 
           {(images.length > 0 || imageRunning) && (
@@ -84,6 +94,8 @@ export function TurnView({ turn, running, onEdit, onPreview, onRespond }: Props)
     </div>
   )
 }
+
+const ignore = () => {}
 
 function UserMessage({ text }: { text: string }) {
   return (

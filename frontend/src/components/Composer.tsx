@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { RecorderState } from '../hooks/useRecorder'
+import { clock } from '../lib/format'
 import { Icon, type IconName } from './Icon'
 
 export type VoiceProps = {
@@ -19,8 +20,6 @@ type Props = {
   voice: VoiceProps
 }
 const TOOLS: { name: string; icon: IconName }[] = [{ name: 'Web', icon: 'globe' }, { name: 'Files', icon: 'folder' }, { name: 'Scores', icon: 'scores' }, { name: 'Images', icon: 'image' }]
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 export function Composer({ value, onChange, onSend, disabled, busy, voice }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
@@ -53,7 +52,7 @@ export function Composer({ value, onChange, onSend, disabled, busy, voice }: Pro
             aria-label={recording ? `Stop recording (${clock(voice.seconds)})` : working ? 'Transcribing' : 'Start voice message'}
             title={voiceTitle}
           >
-            <span className={`orb ${voice.available || recording ? '' : 'off'}`} aria-hidden="true" />
+            <span className={`voice-chip ${voice.available || recording ? '' : 'off'}`} aria-hidden="true"><Icon name="mic" /></span>
             <span>{voiceLabel}{!voice.available && !recording && !working && <span className="voice-soon"> · offline</span>}</span>
           </button>
           <button type="submit" disabled={disabled || busy || recording || working || !value.trim()} className="send-button">

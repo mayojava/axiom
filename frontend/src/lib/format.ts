@@ -15,6 +15,12 @@ export function duration(ms: number) {
   return `${Math.floor(s / 60)}m ${s % 60}s`
 }
 
+/** A running time as minutes and seconds: 7 → "0:07", 75 → "1:15". Anything unusable shows as "0:00". */
+export function clock(seconds: number) {
+  const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
 /** One-line summary of tool arguments for a collapsed step card. */
 export function argsSummary(args: Record<string, unknown>) {
   return Object.entries(args)

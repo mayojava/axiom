@@ -16,6 +16,10 @@ export function useAgent(onTurnEnd: () => void) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [busy, setBusy] = useState(false)
   const [connection, setConnection] = useState<Connection>('connecting')
+  // Which conversation is on screen, counted from page load. It moves on when you open another
+  // conversation or start a new one, and not when the server gives a new chat its id: turns are
+  // keyed by it, and a turn that is rebuilt mid-flight loses the core's move to it.
+  const [thread, setThread] = useState(0)
 
   const wsRef = useRef<WebSocket | null>(null)
   const onTurnEndRef = useRef(onTurnEnd)
@@ -91,6 +95,7 @@ export function useAgent(onTurnEnd: () => void) {
     setSessionId(null)
     setTitle('New chat')
     setTurns([])
+    setThread((count) => count + 1)
   }, [busy])
 
   const openSession = useCallback(
@@ -100,6 +105,7 @@ export function useAgent(onTurnEnd: () => void) {
       setSessionId(s.id)
       setTitle(s.title)
       setTurns(s.turns)
+      setThread((count) => count + 1)
     },
     [busy],
   )
@@ -109,5 +115,5 @@ export function useAgent(onTurnEnd: () => void) {
     wsRef.current?.send(JSON.stringify({ type: 'approval', id, approved }))
   }, [])
 
-  return { sessionId, title, turns, busy, connection, send, newSession, openSession, respond }
+  return { sessionId, title, turns, busy, connection, thread, send, newSession, openSession, respond }
 }

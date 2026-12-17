@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { watchLevel } from '../lib/core/meter'
 import { encodeWav, toMono16k } from '../lib/wav'
 
 export type RecorderState = 'idle' | 'recording' | 'processing'
@@ -8,6 +9,7 @@ const MAX_SECONDS = 120 // stop automatically, so a forgotten recording doesn't 
 type Handlers = {
   onRecorded: (wav: Blob) => void // a 16 kHz mono WAV, ready to upload
   onError: (message: string) => void
+  onLevel?: (level: number) => void // how loud the microphone is, 0 to 1, while recording; 0 once it stops
 }
 
 /**
@@ -15,19 +17,24 @@ type Handlers = {
  * start() asks for the mic and begins; stop() ends it. Every finished recording, whether
  * stopped by you or by the time limit, arrives through onRecorded (or onError).
  * The browser only asks for microphone permission the first time.
+ * While recording, onLevel (if given) hears how loud the microphone is about twenty times a second.
  */
-export function useRecorder({ onRecorded, onError }: Handlers) {
+export function useRecorder({ onRecorded, onError, onLevel }: Handlers) {
   const [state, setState] = useState<RecorderState>('idle')
   const [seconds, setSeconds] = useState(0)
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
   const discard = useRef(false)
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
-  const handlers = useRef({ onRecorded, onError })
-  handlers.current = { onRecorded, onError }
+  const stopLevel = useRef<(() => void) | null>(null)
+  const starting = useRef(false) // asked for the microphone, no answer yet
+  const handlers = useRef({ onRecorded, onError, onLevel })
+  handlers.current = { onRecorded, onError, onLevel }
 
   const releaseMic = () => {
     clearInterval(timer.current)
+    stopLevel.current?.() // the last level it reports is 0
+    stopLevel.current = null
     recorder.current?.stream.getTracks().forEach((track) => track.stop())
     recorder.current = null
   }
@@ -40,12 +47,15 @@ export function useRecorder({ onRecorded, onError }: Handlers) {
   }, [])
 
   const start = useCallback(async () => {
-    if (recorder.current) return
+    // A second press while the browser is still asking for the microphone must not start a second
+    // recording: its microphone and level meter would be left running with nothing to stop them.
+    if (recorder.current || starting.current) return
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       handlers.current.onError('This browser can’t record audio.')
       return
     }
     let stream: MediaStream
+    starting.current = true
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
     } catch (error) {
@@ -58,6 +68,10 @@ export function useRecorder({ onRecorded, onError }: Handlers) {
             : 'Couldn’t start the microphone.',
       )
       return
+    } finally {
+      // From here to `recorder.current = rec` nothing waits, so the recorder is the guard again
+      // before another press can arrive.
+      starting.current = false
     }
 
     chunks.current = []
@@ -88,6 +102,7 @@ export function useRecorder({ onRecorded, onError }: Handlers) {
 
     recorder.current = rec
     rec.start()
+    if (handlers.current.onLevel) stopLevel.current = watchLevel(stream, (level) => handlers.current.onLevel?.(level))
     setSeconds(0)
     setState('recording')
     const began = Date.now()

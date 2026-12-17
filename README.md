@@ -66,6 +66,14 @@ Run all launcher, scores, page-reading, and session-date tests using the backend
 backend/.venv/bin/python -m unittest discover -s tests -v
 ```
 
+## Frontend tests
+
+```bash
+npm --prefix frontend test
+```
+
+These cover the interface's logic (status wording, the core's signal and drawing). They run on Node's built-in test runner, so they need Node 22.18 or newer and no installed packages.
+
 ## Football scores and results
 
 The agent's `live_scores` tool accepts a league and an optional `date`: `today`, `yesterday`, `YYYY-MM-DD`, or `YYYYMMDD`. It requests that day's ESPN scoreboard, labels scheduled/live/completed games, and includes the source URL. Relative dates use the backend machine's local date. Existing chats receive the updated tool instructions and current date on their next message.

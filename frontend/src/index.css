@@ -348,10 +348,14 @@ button,a,textarea,summary {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  /* Lets the empty chat size itself to the room it has (cqi and cqb units, @container below). */
+  container: conversation / size;
 }
 
 .message-column {
   width: 100%;
+  /* At least as tall as the area it scrolls in, so the empty chat can fill it at any padding. */
+  min-height: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -360,42 +364,84 @@ button,a,textarea,summary {
   padding: 24px 28px;
 }
 
+/* ---------- the empty chat: the core at the centre, the suggestions around it ----------
+   This is the only screen where the core is large. Once there is a message it leaves for the
+   running turn (72px) and then the header (38px), and the messages have the whole column. */
 .empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  /* The core takes the room the rest of this screen leaves, in both directions. The px taken
+     off the height is what that rest measures in each layout, plus a little air. */
+  --orb-size: clamp(56px, min(40cqi, 100cqb - 300px), 220px);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  grid-template-areas: 'core' 'status' 'title' 'lede' 'picks';
+  align-content: center;
+  justify-items: center;
+  flex: 1;
+  width: 100%;
+  margin: 0 auto;
   text-align: center;
-  min-height: 0;
-  padding: 18px 0 22px;
-  justify-content: flex-start;
+}
+
+.empty-core {
+  grid-area: core;
+}
+
+.empty-status {
+  grid-area: status;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--ion);
+  font-family: 'IBM Plex Mono',monospace;
+  font-size: 10.5px;
+  letter-spacing: .14em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.empty-state.presence-offline .empty-status {
+  color: var(--dim);
+}
+
+.empty-state.presence-waiting .empty-status,
+.empty-state.presence-listening .empty-status {
+  color: var(--flare);
 }
 
 .empty-state h2 {
-  font-weight: 400;
-  letter-spacing: -.03em;
-  font-family: 'Space Grotesk',sans-serif;
-  font-size: 20px;
+  grid-area: title;
+  margin-top: 10px;
   color: var(--fg);
+  font-family: 'Space Grotesk',sans-serif;
+  font-size: clamp(30px, 4.4cqi, 48px);
+  font-weight: 500;
+  letter-spacing: -.035em;
+  line-height: 1.1;
 }
 
-.empty-state>p {
-  font-size: 13px;
+.empty-lede {
+  grid-area: lede;
+  max-width: 420px;
+  margin-top: 10px;
   color: var(--dim);
-  line-height: 1.8;
-  max-width: 390px;
-  margin-top: 9px;
+  font-size: 14px;
+  line-height: 1.6;
+  text-wrap: balance;
 }
 
 .suggestion-grid {
+  grid-area: picks;
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
   width: 100%;
-  max-width: 670px;
-  margin-top: 22px;
+  max-width: 620px;
+  margin-top: 24px;
   gap: 10px;
 }
 
 .suggestion-grid button {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -403,7 +449,7 @@ button,a,textarea,summary {
   text-align: left;
   border-radius: 8px;
   background: #0f1711;
-  padding: 15px;
+  padding: 13px 15px;
   font-size: 13px;
 }
 
@@ -427,6 +473,119 @@ button,a,textarea,summary {
 
 .suggestion-grid button:disabled {
   opacity: .55;
+}
+
+/* Wide: two suggestions either side of the core, each joined to it by a short line. */
+@container conversation (min-width: 880px) {
+  .empty-state {
+    --orb-size: clamp(140px, min(36cqi, 100cqb - 250px), 320px);
+    grid-template-columns: minmax(0,1fr) var(--orb-size) minmax(0,1fr);
+    grid-template-areas:
+      'a core b'
+      'c core d'
+      'status status status'
+      'title title title'
+      'lede lede lede';
+    column-gap: 46px;
+    max-width: 1060px;
+  }
+  .suggestion-grid {
+    display: contents;
+  }
+  .suggestion-grid button {
+    width: min(100%, 290px);
+  }
+  .suggestion-grid button:nth-child(1) { grid-area: a; justify-self: end; align-self: end; margin-bottom: 9px; }
+  .suggestion-grid button:nth-child(2) { grid-area: b; justify-self: start; align-self: end; margin-bottom: 9px; }
+  .suggestion-grid button:nth-child(3) { grid-area: c; justify-self: end; align-self: start; margin-top: 9px; }
+  .suggestion-grid button:nth-child(4) { grid-area: d; justify-self: start; align-self: start; margin-top: 9px; }
+  .suggestion-grid button::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    width: 32px;
+    height: 1px;
+    background: linear-gradient(to right, var(--ion-border), transparent);
+    pointer-events: none;
+  }
+  .suggestion-grid button:nth-child(even)::after {
+    left: auto;
+    right: 100%;
+    background: linear-gradient(to left, var(--ion-border), transparent);
+  }
+  .empty-status {
+    margin-top: 18px;
+  }
+  .empty-core {
+    align-self: center;
+  }
+}
+
+/* Narrow: one suggestion to a row. Four rows are taller, so the core gets less. */
+@container conversation (max-width: 520px) {
+  .empty-state {
+    --orb-size: clamp(56px, min(40cqi, 100cqb - 390px), 220px);
+  }
+  .empty-lede {
+    font-size: 13px;
+  }
+  .suggestion-grid {
+    grid-template-columns: minmax(0,1fr);
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .suggestion-grid button {
+    padding: 11px 12px;
+    font-size: 12.5px;
+  }
+}
+
+/* Short windows: the suggestions come first. The line under the headline goes while all it does
+   is invite (when it says what is wrong, or what to do next, it stays), and the core takes only
+   the height that is left, down to the size it has in the header. Each layout starts doing this
+   at the height below which it would need scrolling. */
+@container conversation (min-width: 880px) and (max-height: 318px) {
+  .empty-state {
+    --orb-size: clamp(100px, 100cqb - 150px, 140px);
+  }
+  .empty-state.presence-idle .empty-lede {
+    display: none;
+  }
+}
+
+@container conversation (min-width: 520.01px) and (max-width: 879.99px) and (max-height: 352px) {
+  .empty-state {
+    --orb-size: clamp(32px, 100cqb - 252px, 72px);
+  }
+  .empty-state.presence-idle .empty-lede {
+    display: none;
+  }
+  .empty-status {
+    margin-top: 8px;
+  }
+  .suggestion-grid {
+    margin-top: 16px;
+  }
+}
+
+@container conversation (max-width: 520px) and (max-height: 440px) {
+  .empty-state {
+    --orb-size: clamp(32px, 100cqb - 306px, 72px);
+  }
+  .empty-state.presence-idle .empty-lede {
+    display: none;
+  }
+  .empty-status {
+    margin-top: 8px;
+  }
+  .empty-state h2 {
+    margin-top: 6px;
+    font-size: 24px;
+  }
+  .suggestion-grid {
+    margin-top: 14px;
+  }
 }
 
 .user-message {
@@ -490,6 +649,97 @@ button,a,textarea,summary {
   padding-left: 36px;
   border-left: 1px solid #3b5b43;
   margin-left: 13px;
+}
+
+/* ---------- the working line: what Axiom is doing, inside the running turn ----------
+   The core is 72px here and never larger on a screen that has messages. */
+.working-line {
+  --orb-size: 72px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: -6px 0 6px -10px;
+}
+
+/* Holds the core's place in the line while the core itself is docked in the header. */
+.working-core-slot {
+  width: var(--orb-size);
+  height: var(--orb-size);
+  flex-shrink: 0;
+}
+
+.working-copy {
+  min-width: 0;
+}
+
+.working-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: 'IBM Plex Mono',monospace;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.working-headline {
+  color: var(--ion);
+  font-weight: 500;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.working-line.presence-waiting .working-headline {
+  color: var(--warn);
+}
+
+.working-clock {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Up to two lines, so "Review the request…" is never cut short on a narrow screen. */
+.working-subject {
+  display: -webkit-box;
+  max-width: 68ch;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.working-line + * {
+  margin-top: 0;
+}
+
+@media(max-width:620px) {
+  .working-line {
+    --orb-size: 56px;
+    gap: 10px;
+    margin-left: -6px;
+  }
+}
+
+/* An answer the user watched arrive rises into the place the working line held. */
+.is-arriving {
+  animation: arrive .35s cubic-bezier(.2,.8,.2,1) both;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .is-arriving {
+    animation: none;
+  }
 }
 
 .image-card {
@@ -704,21 +954,34 @@ button,a,textarea,summary {
   color: var(--dim);
 }
 
-.orb {
-  display: block;
+/* The voice button's icon. Axiom has one orb, the core; this is only a microphone. */
+.voice-chip {
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
-  position: relative;
-  border-radius: 50%;
   width: 30px;
   height: 30px;
-  background: radial-gradient(ellipse at 35% 25%,#e0ffd8,#78c38f 34%,#244b30 70%,#102117);
-  box-shadow: inset -2px -3px 7px #03190c66,0 0 0 3px #172c1d,0 0 0 4px #365b42;
-  animation: orb-breathe 5s ease-in-out infinite;
+  border: 1px solid var(--ion-border);
+  border-radius: 50%;
+  background: #132019;
+  color: var(--ion);
+  transition: border-color .2s,background-color .2s,color .2s;
 }
 
-.orb.off {
-  filter: saturate(.6);
+.voice-chip svg {
+  width: 15px;
+  height: 15px;
+}
+
+.voice-chip.off {
+  border-color: var(--edge);
+  color: var(--dim);
   opacity: .72;
+}
+
+.voice-control:not(:disabled):hover .voice-chip {
+  border-color: var(--ion);
+  background: #17281e;
 }
 
 .send-button {
@@ -1667,29 +1930,6 @@ button,a,textarea,summary {
   .assistant-content {
     padding-left: 0;
   }
-  .empty-state {
-    min-height: 0;
-    padding: 15px 0;
-  }
-  .empty-state h2 {
-    font-size: 18px;
-  }
-  .empty-state>p {
-    font-size: 12px;
-  }
-  .suggestion-grid {
-    grid-template-columns: 1fr;
-    gap: 9px;
-    margin-top: 23px;
-  }
-  .suggestion-grid button {
-    padding: 12px;
-    font-size: 12px;
-  }
-  .suggestion-grid button>svg:first-child {
-    width: 19px;
-    height: 19px;
-  }
   .composer-area {
     padding: 5px 10px 6px;
   }
@@ -1717,10 +1957,6 @@ button,a,textarea,summary {
   }
   .composer-actions {
     gap: 10px;
-  }
-  .orb {
-    width: 30px;
-    height: 30px;
   }
   .voice-control {
     font-size: 10.5px;
@@ -1803,22 +2039,6 @@ button,a,textarea,summary {
   }
 }
 
-@media(max-height:820px) and (min-width:621px) {
-  .empty-state {
-    min-height: 0;
-    padding-block: 15px;
-  }
-  .empty-state h2 {
-    font-size: 20px;
-  }
-  .suggestion-grid {
-    margin-top: 23px;
-  }
-  .suggestion-grid button {
-    padding: 13px 15px;
-  }
-}
-
 @media(pointer:coarse) {
   .icon-button {
     min-width: 40px;
@@ -1896,6 +2116,8 @@ button,a,textarea,summary {
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  /* One core, one name: the browser can then move it between its places (see lib/core/transition). */
+  view-transition-name: axiom-core;
 }
 .voice-orb canvas {
   position: absolute;
@@ -1903,22 +2125,14 @@ button,a,textarea,summary {
   width: 100%;
   height: 100%;
 }
+/* A soft light behind the globe. No blur filter, so it looks the same at 38px and at 300px. */
 .orb-atmosphere {
   position: absolute;
-  inset: -18%;
+  inset: -12%;
   border-radius: 50%;
-  background: radial-gradient(circle,#91e8ad16,transparent 64%);
-  filter: blur(13px);
-  opacity: .55;
+  background: radial-gradient(circle,#91e8ad12,transparent 68%);
+  opacity: .7;
   pointer-events: none;
-}
-.orb-reference {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: repeating-conic-gradient(from 6deg,#76a583 0deg 1deg,transparent 1deg 15deg);
-  mask-image: radial-gradient(circle,transparent 66%,#000 67% 68%,transparent 69%);
-  opacity: .25;
 }
 .orb-fallback {
   width: 66%;
@@ -1937,11 +2151,49 @@ button,a,textarea,summary {
   box-shadow: 0 0 12px #91e8ad50;
 }
 .phase-offline { opacity: .6; }
-.phase-waiting .orb-atmosphere { background: radial-gradient(circle,#e5be7915,transparent 64%); }
-.phase-working .orb-atmosphere { opacity: .9; }
+.phase-waiting .orb-atmosphere { background: radial-gradient(circle,#e5be7915,transparent 68%); }
+.phase-listening .orb-atmosphere { background: radial-gradient(circle,#c1eaa81c,transparent 68%); opacity: 1; }
+.phase-working .orb-atmosphere { opacity: 1; }
 
-@keyframes orb-breathe {
-  50% { filter: brightness(1.13); box-shadow: inset -2px -3px 7px #03190c66,0 0 0 3px #172c1d,0 0 0 4px #487852; }
+/* ---------- the core moving between its places ----------
+   Sending a message runs a view transition (lib/core/transition). Only the core takes part: the
+   rest of the page changes at once and stays usable while the core flies to the new turn. */
+:root {
+  view-transition-name: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(axiom-core) {
+  animation-duration: .5s;
+  animation-timing-function: cubic-bezier(.2,.8,.2,1);
+}
+::view-transition-old(axiom-core),
+::view-transition-new(axiom-core) {
+  animation-duration: .3s;
+}
+
+/* When a turn ends the core docks in the header; on a new chat it rises at the centre. */
+.agent-presence .voice-orb,
+.empty-core .voice-orb {
+  animation: core-arrive .4s cubic-bezier(.2,.8,.2,1) backwards;
+}
+@keyframes core-arrive {
+  from {
+    opacity: 0;
+    transform: scale(.6);
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .agent-presence .voice-orb,
+  .empty-core .voice-orb {
+    animation: none;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 @media(max-width:1100px) {
@@ -1958,12 +2210,9 @@ button,a,textarea,summary {
   .assistant-content { padding-left: 10px; margin-left: 5px; }
   .message-column { padding: 17px 13px 21px; }
   .rail-action.selected::before { left: -3px; }
-  .orb { width: 27px; height: 27px; }
+  .voice-chip { width: 27px; height: 27px; }
   .voice-soon { display: none; }
   .composer-hint { font-size: 10px; line-height: 1.6; }
-}
-@media(prefers-reduced-motion:reduce) {
-  .orb { animation: none; }
 }
 
 @media(max-width:620px) {
@@ -1995,6 +2244,16 @@ button,a,textarea,summary {
   min-width: 0;
   max-width: 260px;
   flex-shrink: 0;
+}
+/* The core is centre screen or in the running turn: the status is on screen there, so here it
+   is kept for screen readers only. */
+.agent-presence.is-away {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .presence-copy { min-width: 0; }
 .presence-label {
@@ -2054,23 +2313,29 @@ button,a,textarea,summary {
 .voice-control.is-recording {
   color: var(--warn);
 }
-.voice-control.is-recording .orb {
-  animation: orb-recording 1s ease-in-out infinite;
-  box-shadow: inset -2px -3px 7px #03190c66, 0 0 0 3px #2c2412, 0 0 0 4px var(--warn), 0 0 14px var(--warn);
+.voice-control.is-recording .voice-chip {
+  border-color: var(--warn);
+  background: #2c2412;
+  color: var(--warn);
+  animation: voice-live 1.4s ease-out infinite;
 }
-.voice-control.is-working .orb {
-  animation: orb-breathe 1.2s ease-in-out infinite;
+.voice-control.is-working .voice-chip {
+  animation: voice-wait 1.2s ease-in-out infinite;
 }
 .voice-error {
   margin-top: 8px;
   font-size: 12px;
 }
-@keyframes orb-recording {
-  50% { transform: scale(1.12); }
+@keyframes voice-live {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 45%, transparent); }
+  to { box-shadow: 0 0 0 8px transparent; }
+}
+@keyframes voice-wait {
+  50% { opacity: .5; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .voice-control.is-recording .orb,
-  .voice-control.is-working .orb {
+  .voice-control.is-recording .voice-chip,
+  .voice-control.is-working .voice-chip {
     animation: none;
   }
 }

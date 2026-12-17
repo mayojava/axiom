@@ -1,20 +1,24 @@
 import { useEffect, useRef } from 'react'
+import { coreDetail } from '../lib/core/detail'
+import type { CorePhase } from '../lib/core/presence'
+import { drawCore } from '../lib/core/render'
+import { coreSignal, energyOf, look, settle } from '../lib/core/signal'
 
-export type OrbPhase = 'idle' | 'thinking' | 'working' | 'waiting' | 'offline'
+// There is one core, and it moves between places on screen. What it was doing carries over
+// from one place to the next, so the globe never jumps back to a starting position.
+const carried = { spin: 0.6, energy: 0.12, level: 0, lookX: 0, lookY: 0 }
 
-type Point = { x: number; y: number; z: number; longitude: number; column: number }
-const SEGMENTS = 48
-const POINTS: Point[] = []
-for (let row = 1; row <= 21; row++) {
-  const latitude = Math.PI * row / 22
-  for (let column = 0; column < SEGMENTS; column++) {
-    const longitude = Math.PI * 2 * column / SEGMENTS
-    POINTS.push({ x: Math.sin(latitude) * Math.cos(longitude), y: Math.cos(latitude), z: Math.sin(latitude) * Math.sin(longitude), longitude, column })
-  }
-}
+const STILL_TIME = 2.4 // the moment drawn when motion is reduced
+const FOLLOWS_POINTER_FROM = 132 // px; smaller cores are too small for a turn of the head to read
 
-/** Decorative intelligence core. It never requests microphone access. */
-export function VoiceOrb({ phase }: { phase: OrbPhase }) {
+const ease = (from: number, to: number, dt: number, seconds: number) => from + (to - from) * (1 - Math.exp(-dt / seconds))
+
+/**
+ * The intelligence core: a wireframe globe that shows what Axiom is doing. It is as big as
+ * `--orb-size` makes it, and draws more detail the more room it has (see lib/core/detail).
+ * It is decoration. It never asks for the microphone itself; the recorder tells it the level.
+ */
+export function VoiceOrb({ phase }: { phase: CorePhase }) {
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const phaseRef = useRef(phase)
@@ -34,111 +38,73 @@ export function VoiceOrb({ phase }: { phase: OrbPhase }) {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0
     let visible = true
-    let width = 0
+    let size = 0
     let scale = 1
-    let previous = 0
+    let interval = 40
+    let drawn = 0 // when the last moving frame was drawn, in ms; 0 = none since it last started
     let disposed = false
 
-    const draw = (milliseconds: number) => {
-      if (!width || disposed) return
-      const state = phaseRef.current
-      const t = milliseconds / 1000
-      const offline = state === 'offline'
-      const rgb = offline ? '108,133,116' : state === 'waiting' ? '201,192,137' : '145,232,173'
-      const colour = (alpha: number) => `rgba(${rgb},${alpha})`
-      const radius = width * .345
-      const center = width / 2
-      const pulse = state === 'working' ? .043 : state === 'thinking' ? .025 : .012
+    const paint = (time: number, pings: number[]) => {
       context.setTransform(scale, 0, 0, scale, 0, 0)
-      context.clearRect(0, 0, width, width)
+      drawCore(context, size, { time, spin: carried.spin, phase: phaseRef.current, energy: carried.energy, level: carried.level, lookX: carried.lookX, lookY: carried.lookY, pings })
       element.dataset.rendered = 'true'
+    }
 
-      const halo = context.createRadialGradient(center, center, radius * .4, center, center, radius * 1.35)
-      halo.addColorStop(0, colour(.025))
-      halo.addColorStop(.7, colour(.035))
-      halo.addColorStop(1, colour(0))
-      context.fillStyle = halo
-      context.fillRect(0, 0, width, width)
+    /** Reduced motion: one frame that shows the phase and nothing in flight. */
+    const drawStill = () => {
+      carried.energy = energyOf(phaseRef.current, { level: 0, impulse: 0 })
+      carried.level = carried.lookX = carried.lookY = 0
+      paint(STILL_TIME, [])
+    }
 
-      const sphere = context.createRadialGradient(center - radius * .35, center - radius * .5, 0, center, center, radius)
-      sphere.addColorStop(0, 'rgba(39,70,44,.68)')
-      sphere.addColorStop(.48, 'rgba(12,31,18,.85)')
-      sphere.addColorStop(1, 'rgba(3,10,5,.9)')
-      context.fillStyle = sphere
-      context.beginPath()
-      context.arc(center, center, radius, 0, Math.PI * 2)
-      context.fill()
-
-      const yaw = t * (state === 'working' ? .14 : .075)
-      const tilt = .24 + Math.sin(t * .2) * .08
-      const cos = Math.cos(yaw), sin = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt)
-      const positions = POINTS.map((point) => {
-        const ripple = 1 + pulse * Math.sin(point.y * 9 + t * 1.4) * Math.cos(point.longitude * 3 - t * .8)
-        const x = (point.x * cos - point.z * sin) * ripple
-        const zz = (point.x * sin + point.z * cos) * ripple
-        const y = point.y * ct - zz * st
-        const z = point.y * st + zz * ct
-        const perspective = 3 / (3 - z * .19)
-        return { x: center + x * radius * perspective, y: center + y * radius * perspective, z, point }
-      })
-      context.lineWidth = .45
-      for (let index = 0; index < positions.length; index++) {
-        const point = positions[index]
-        const neighbour = positions[index - point.point.column + (point.point.column + 1) % SEGMENTS]
-        const forward = positions[index + SEGMENTS]
-        context.strokeStyle = colour(point.z > 0 ? .12 + point.z * .26 : .04)
-        context.beginPath()
-        context.moveTo(point.x, point.y)
-        context.lineTo(neighbour.x, neighbour.y)
-        if (forward && point.point.column % 3 === 0) {
-          context.moveTo(point.x, point.y)
-          context.lineTo(forward.x, forward.y)
-        }
-        context.stroke()
-      }
-      for (const point of positions.slice().sort((a, b) => a.z - b.z)) {
-        const front = Math.max(0, point.z)
-        const light = Math.max(0, -point.point.y * .25 + front * .7)
-        context.fillStyle = colour(point.z < 0 ? .1 : .28 + light * .58)
-        context.beginPath()
-        context.arc(point.x, point.y, point.z < 0 ? .42 : .5 + front * .37, 0, Math.PI * 2)
-        context.fill()
-      }
-      context.strokeStyle = colour(.22)
-      context.lineWidth = .65
-      for (const [start, end] of [[.15, 2.25], [3.4, 5.25]]) {
-        context.beginPath()
-        context.ellipse(center, center, radius * 1.21, radius * .75, -.38, start, end)
-        context.stroke()
-      }
-      const marker = t * .2
-      context.fillStyle = colour(.9)
-      context.beginPath()
-      context.arc(center + Math.cos(marker) * radius * 1.21, center + Math.sin(marker) * radius * .75, 1.3, 0, Math.PI * 2)
-      context.fill()
+    const drawMoving = (milliseconds: number) => {
+      const now = milliseconds / 1000
+      const dt = drawn ? Math.min(0.1, Math.max(0, (milliseconds - drawn) / 1000)) : 0
+      drawn = milliseconds
+      settle(coreSignal, dt, now)
+      carried.energy = ease(carried.energy, energyOf(phaseRef.current, coreSignal), dt, 0.3)
+      carried.level = ease(carried.level, coreSignal.level, dt, 0.06)
+      carried.lookX = ease(carried.lookX, coreSignal.lookX, dt, 0.25)
+      carried.lookY = ease(carried.lookY, coreSignal.lookY, dt, 0.25)
+      carried.spin += dt * (0.07 + 0.22 * carried.energy)
+      paint(now, coreSignal.pings.map((ping) => now - ping))
     }
 
     const animate = (now: number) => {
       if (disposed) return
-      if (now - previous >= 40) {
-        previous = now
-        draw(now)
-      }
+      if (now - drawn >= interval - 1) drawMoving(now)
       frame = requestAnimationFrame(animate)
     }
+
+    /** Start, stop or redraw to match what is true now: size, visibility, phase, the motion setting. */
     const sync = () => {
       cancelAnimationFrame(frame)
       frame = 0
-      if (disposed || !visible || document.hidden || !width) return
-      draw(motion.matches ? 0 : performance.now())
-      if (!motion.matches) frame = requestAnimationFrame(animate)
+      drawn = 0
+      if (disposed || !visible || document.hidden || !size) return
+      if (motion.matches) {
+        drawStill()
+        return
+      }
+      drawMoving(performance.now())
+      frame = requestAnimationFrame(animate)
     }
     redraw.current = sync
 
+    const follow = (event: PointerEvent) => {
+      if (size < FOLLOWS_POINTER_FROM) return
+      const box = element.getBoundingClientRect()
+      look(coreSignal, (event.clientX - box.left - box.width / 2) / (window.innerWidth / 2), (event.clientY - box.top - box.height / 2) / (window.innerHeight / 2))
+    }
+
+    const lookAhead = () => look(coreSignal, 0, 0)
+
     const resize = new ResizeObserver(([entry]) => {
-      width = entry.contentRect.width
+      size = entry.contentRect.width
       scale = Math.min(window.devicePixelRatio || 1, 2)
-      surface.width = surface.height = Math.round(width * scale)
+      interval = coreDetail(size).interval
+      surface.width = surface.height = Math.round(size * scale)
+      if (size < FOLLOWS_POINTER_FROM) lookAhead()
       sync()
     })
     const intersection = new IntersectionObserver(([entry]) => {
@@ -149,6 +115,8 @@ export function VoiceOrb({ phase }: { phase: OrbPhase }) {
     intersection.observe(element)
     motion.addEventListener('change', sync)
     document.addEventListener('visibilitychange', sync)
+    window.addEventListener('pointermove', follow, { passive: true })
+    document.documentElement.addEventListener('pointerleave', lookAhead)
     return () => {
       disposed = true
       cancelAnimationFrame(frame)
@@ -156,13 +124,14 @@ export function VoiceOrb({ phase }: { phase: OrbPhase }) {
       intersection.disconnect()
       motion.removeEventListener('change', sync)
       document.removeEventListener('visibilitychange', sync)
+      window.removeEventListener('pointermove', follow)
+      document.documentElement.removeEventListener('pointerleave', lookAhead)
       redraw.current = () => {}
     }
   }, [])
 
   return <div ref={host} className={`voice-orb phase-${phase}`} role="img" aria-label={`Axiom intelligence core: ${phase}`}>
     <span className="orb-atmosphere" aria-hidden="true" />
-    <span className="orb-reference" aria-hidden="true" />
     <span className="orb-fallback" aria-hidden="true" />
     <canvas ref={canvas} aria-hidden="true" />
     <span className="orb-anchor" aria-hidden="true" />
