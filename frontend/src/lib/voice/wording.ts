@@ -15,8 +15,9 @@ export function voiceLabel(state: VoiceState, seconds: number, countdown: number
   return countdown === null ? `Stop · ${clock(seconds)}` : `Sending in ${countdown}…`
 }
 
-/** The end of the hint under the composer. */
-export function voiceHint(sendsOnPause: boolean): string {
+/** The end of the hint under the composer. While Axiom speaks it says how to stop it. */
+export function voiceHint(sendsOnPause: boolean, speaking = false): string {
+  if (speaking) return 'Esc stops Axiom speaking'
   return sendsOnPause ? 'Voice sends when you pause' : 'Voice records until you click Stop'
 }
 
@@ -40,4 +41,9 @@ export function repliesTitle(on: boolean, choice: VoiceChoice): string {
   if (choice.kind === 'none') return `Voice replies are on, but there is no voice to answer with. ${choice.reason}`
   const voice = choice.kind === 'kokoro' ? `Kokoro (${choice.name}).` : `this Mac’s own voice (${choice.name}). Kokoro isn’t available: ${choice.reason}`
   return `Axiom answers aloud when you speak, with ${voice} Click to turn voice replies off.`
+}
+
+/** The line under the composer when an answer could not be said. The answer itself is on screen. */
+export function speechFailed(reason: string): string {
+  return reason ? `Axiom couldn’t answer aloud. ${reason}` : 'Axiom couldn’t answer aloud.'
 }

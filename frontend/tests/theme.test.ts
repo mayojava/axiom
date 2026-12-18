@@ -234,3 +234,13 @@ test('in components, only a few small marks are filled with a signal colour', ()
     'components/answer/DataTable.tsx': ['bg-flare', 'bg-ion'], // the bar that marks a range
   })
 })
+
+test('the voice replies switch is the microphone chip’s twin: the same rules give both their size and their colours', () => {
+  const twins = rules(css).filter((rule) => rule.selector.includes('.replies-control') && rule.selector.includes('.voice-chip'))
+  const given = Object.assign({}, ...twins.filter((rule) => !rule.inside && !/:hover|\.off|svg/.test(rule.selector)).map((rule) => rule.declarations))
+  assert.deepEqual([given.width, given.height], ['30px', '30px'])
+  assert.ok(given.border && given.background && given.color, JSON.stringify(given))
+  // On a narrow screen both shrink together, so the row of buttons is no wider for it.
+  const narrow = twins.find((rule) => rule.inside.includes('@media') && rule.declarations.width)
+  assert.deepEqual([narrow?.declarations.width, narrow?.declarations.height], ['27px', '27px'])
+})

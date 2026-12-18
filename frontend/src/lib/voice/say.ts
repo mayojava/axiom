@@ -5,6 +5,8 @@
 // most three sentences and 400 characters, without markdown. Code, tables, lists, headings,
 // quotes, images and rich blocks are for the eye, and are passed over.
 
+import type { AgentEvent } from '../types'
+
 /** Said when the answer has no prose to say. */
 export const NOTHING_TO_SAY = 'The answer is on screen.'
 /** Said when a tool needs your approval during a spoken turn. */
@@ -161,4 +163,15 @@ export function openingToSay(markdown: string): string {
     if (said) return said
   }
   return NOTHING_TO_SAY
+}
+
+/**
+ * What Axiom says for the events that have just arrived in a turn: the opening of an answer, and
+ * its fixed line for each tool that needs your approval. Only a turn that was sent as a spoken
+ * message is answered aloud, and nothing is said while the microphone is open.
+ */
+export function replyAloud(news: readonly AgentEvent[], spokenTurn: boolean, micOpen: boolean): string {
+  if (!spokenTurn || micOpen) return ''
+  const lines = news.map((event) => (event.type === 'answer' ? openingToSay(event.text) : event.type === 'approval_request' ? APPROVAL_LINE : ''))
+  return lines.filter(Boolean).join(' ')
 }

@@ -85,7 +85,7 @@ Voice runs on a second Mac, the voice laptop. On that laptop, from the repositor
 It prints the `VOICE_URL` line to put in `backend/.env` on the laptop that runs Axiom. Set the same `VOICE_TOKEN` on both laptops to keep others on the network out.
 
 - **Dictation.** Click **Voice** and talk. Axiom sends your message when you pause for two seconds, after a two-second countdown that a word from you cancels. **Stop** sends at once.
-- **Talk back.** When you spoke your message, Axiom says the opening of its answer aloud, and the whole answer is on screen as always. The speaker button beside Voice turns spoken replies off and on. A typed message is never answered aloud.
+- **Talk back.** When you spoke your message, Axiom says the opening of its answer aloud, and the whole answer is on screen as always. The speaker button beside Voice turns spoken replies off and on. While Axiom speaks, the voice button reads Interrupt: a click stops the speech and listens to you. Esc stops the speech too. A typed message is never answered aloud.
 
 Talk back uses Kokoro on the voice laptop. Install it there once:
 

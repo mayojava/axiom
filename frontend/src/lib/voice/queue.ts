@@ -24,10 +24,15 @@ export async function sayInOrder<T>(texts: readonly string[], player: Player<T>,
   }
 
   if (signal.aborted) return 'stopped'
+  // Stopping is noticed at once, whether or not the fetch that is on its way listens to the signal.
+  const stopped = new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true })
+  })
+  stopped.catch(() => {})
   let next = texts.length > 0 ? fetchAhead(texts[0]) : undefined
   for (let index = 0; next; index++) {
     try {
-      const clip = await next
+      const clip = await Promise.race([next, stopped])
       if (signal.aborted) return 'stopped'
       const playing = player.play(clip, signal) // sound first, then the request for what comes after it
       next = index + 1 < texts.length ? fetchAhead(texts[index + 1]) : undefined

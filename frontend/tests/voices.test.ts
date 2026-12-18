@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ServerStatus } from '../src/lib/types'
-import { REPLIES_KEY, chooseVoice, readReplies, writeReplies, type SystemVoice } from '../src/lib/voice/voices'
+import { REPLIES_KEY, chooseVoice, readReplies, speechRow, writeReplies, type SystemVoice } from '../src/lib/voice/voices'
 
 const speaking: ServerStatus = { up: true, ms: 8, detail: 'Transcribe 2', model: 'Transcribe 2', speech: { ready: true, model: 'Kokoro', voice: 'af_heart' } }
 const loading: ServerStatus = { ...speaking, speech: { ready: false, detail: 'Loading Kokoro…' } }
@@ -98,4 +98,45 @@ test('a browser without storage, or one that blocks it, still works: replies are
   assert.equal(readReplies(broken), true)
   assert.doesNotThrow(() => writeReplies(undefined, false))
   assert.doesNotThrow(() => writeReplies(broken, false))
+})
+
+// ---------- the Kokoro row in System status ----------
+
+const upWith = (speech?: ServerStatus['speech']): ServerStatus => ({ up: true, ms: 12, detail: 'ready', model: 'Transcribe 2', ...(speech ? { speech } : {}) })
+
+test('Kokoro ready reads Online and names its voice', () => {
+  assert.deepEqual(speechRow(upWith({ ready: true, model: 'Kokoro', voice: 'af_heart' })), {
+    label: 'Online',
+    tone: 'positive',
+    note: 'Axiom’s voice · af_heart',
+    title: 'Kokoro is ready to speak with the voice af_heart.',
+  })
+})
+
+test('Kokoro loading reads Loading, with the server’s own words on hover', () => {
+  assert.deepEqual(speechRow(upWith({ ready: false, detail: 'Loading Kokoro…' })), { label: 'Loading', tone: 'working', note: 'Axiom’s voice', title: 'Loading Kokoro…' })
+})
+
+test('Kokoro that cannot speak reads Unavailable, with the reason on hover', () => {
+  const row = speechRow(upWith({ ready: false, detail: 'Speech is switched off (SPEECH=off).' }))
+  assert.deepEqual(row, { label: 'Unavailable', tone: 'neutral', note: 'Axiom’s voice', title: 'Speech is switched off (SPEECH=off).' })
+  assert.equal(speechRow(upWith({ ready: false })).title, 'Kokoro is not ready on the voice server.')
+})
+
+test('a voice server from before talk back reads Unavailable, and says to restart it', () => {
+  assert.deepEqual(speechRow(upWith()), {
+    label: 'Unavailable',
+    tone: 'neutral',
+    note: 'Axiom’s voice',
+    title: 'The voice server needs restarting from the updated code before it can speak.',
+  })
+})
+
+test('with the voice server down, Kokoro reads Offline', () => {
+  const row = speechRow({ up: false, ms: null, detail: 'connection refused', speech: { ready: true, voice: 'af_heart' } })
+  assert.deepEqual(row, { label: 'Offline', tone: 'negative', note: 'Axiom’s voice', title: 'The voice server is offline.' })
+})
+
+test('before the first health check, Kokoro reads Unknown', () => {
+  assert.deepEqual(speechRow(undefined), { label: 'Unknown', tone: 'neutral', note: 'Axiom’s voice', title: 'Checking status…' })
 })

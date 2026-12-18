@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { APPROVAL_LINE, NOTHING_TO_SAY, SAY, openingToSay, sentences } from '../src/lib/voice/say'
+import type { AgentEvent } from '../src/lib/types'
+import { APPROVAL_LINE, NOTHING_TO_SAY, SAY, openingToSay, replyAloud, sentences } from '../src/lib/voice/say'
 
 // ---------- sentences ----------
 
@@ -178,4 +179,45 @@ test('with nothing to say, the fixed line is said', () => {
 
 test('a paragraph with nothing to say is passed over for the next one', () => {
   assert.equal(openingToSay('https://example.com/a-link\n\nIt is raining.'), 'It is raining.')
+})
+
+// ---------- which of a turn's events are said ----------
+
+test('the answer to a spoken message is said: its opening, not the whole of it', () => {
+  const news: AgentEvent[] = [{ type: 'answer', text: 'It is 29 degrees in Lagos.\n\n| Day | High |\n|---|---|\n| Mon | 29 |' }, { type: 'done', steps: 1, ms: 900, tokens: 120 }]
+  assert.equal(replyAloud(news, true, false), 'It is 29 degrees in Lagos.')
+})
+
+test('each request for approval in a spoken turn is said, in Axiom’s fixed words', () => {
+  const ask: AgentEvent = { type: 'approval_request', id: 'a1', name: 'write_file', args: { path: 'notes.md' } }
+  assert.equal(replyAloud([ask], true, false), APPROVAL_LINE)
+  assert.equal(replyAloud([ask, { ...ask, id: 'a2' }], true, false), `${APPROVAL_LINE} ${APPROVAL_LINE}`)
+})
+
+test('tool steps, results, images, errors and the end of a turn are not said', () => {
+  const news: AgentEvent[] = [
+    { type: 'tool_call', id: 't1', name: 'web_search', args: { query: 'weather' } },
+    { type: 'tool_result', id: 't1', ok: true, preview: 'Sunny', ms: 40 },
+    { type: 'image', file: 'banner.png' },
+    { type: 'approval_result', id: 'a1', approved: true },
+    { type: 'error', message: 'The model stopped.' },
+    { type: 'done', steps: 2, ms: 900, tokens: 120 },
+  ]
+  assert.equal(replyAloud(news, true, false), '')
+})
+
+test('a typed turn is never said', () => {
+  assert.equal(replyAloud([{ type: 'answer', text: 'Hello there.' }], false, false), '')
+})
+
+test('nothing is said while the microphone is open', () => {
+  assert.equal(replyAloud([{ type: 'answer', text: 'Hello there.' }], true, true), '')
+})
+
+test('an answer with nothing to read aloud points at the screen', () => {
+  assert.equal(replyAloud([{ type: 'answer', text: '```js\nconsole.log(1)\n```' }], true, false), NOTHING_TO_SAY)
+})
+
+test('with no news there is nothing to say', () => {
+  assert.equal(replyAloud([], true, false), '')
 })

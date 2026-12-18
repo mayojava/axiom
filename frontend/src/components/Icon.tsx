@@ -60,6 +60,14 @@ const paths = {
     <path d="m15 15 6 6" />
   </>,
   chevron: <path d="m9 5 7 7-7 7" />,
+  speaker: <>
+    <path d="M3.5 9.5h3.2l4.8-4v13l-4.8-4H3.5z" />
+    <path d="M15.2 9.2a4 4 0 0 1 0 5.6M17.9 6.6a7.6 7.6 0 0 1 0 10.8" />
+  </>,
+  speakerOff: <>
+    <path d="M3.5 9.5h3.2l4.8-4v13l-4.8-4H3.5z" />
+    <path d="m15.5 9.5 5 5m0-5-5 5" />
+  </>,
 } as const
 
 export type IconName = keyof typeof paths

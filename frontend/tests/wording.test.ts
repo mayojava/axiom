@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { REPLIES_NAME, listeningDetail, listeningPlaceholder, repliesTitle, voiceHint, voiceLabel } from '../src/lib/voice/wording'
+import { REPLIES_NAME, listeningDetail, listeningPlaceholder, repliesTitle, speechFailed, voiceHint, voiceLabel } from '../src/lib/voice/wording'
 
 test('the voice button reads Voice, then Stop with the time, then Transcribing', () => {
   assert.equal(voiceLabel('idle', 0, null), 'Voice')
@@ -68,4 +68,15 @@ test('switched off, the speaker button says how to turn it on', () => {
   for (const choice of [{ kind: 'kokoro', name: 'af_heart' }, { kind: 'none', reason: 'The voice server is offline.' }] as const) {
     assert.equal(repliesTitle(false, choice), 'Voice replies are off. Click to hear answers to what you say.')
   }
+})
+
+test('while Axiom speaks, the hint says how to stop it', () => {
+  assert.equal(voiceHint(true, true), 'Esc stops Axiom speaking')
+  assert.equal(voiceHint(false, true), 'Esc stops Axiom speaking')
+  assert.equal(voiceHint(true, false), voiceHint(true))
+})
+
+test('an answer that could not be said gives the reason, and says what it was that failed', () => {
+  assert.equal(speechFailed('The voice server is offline.'), 'Axiom couldn’t answer aloud. The voice server is offline.')
+  assert.equal(speechFailed(''), 'Axiom couldn’t answer aloud.')
 })

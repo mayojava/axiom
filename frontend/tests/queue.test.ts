@@ -164,3 +164,17 @@ test('a fetch that fails while a sentence plays waits for it to end, and is neve
     process.off('unhandledRejection', note)
   }
 })
+
+test('stopping is noticed at once, even when a fetch takes no notice of the signal', async () => {
+  const played: string[] = []
+  const deaf: Player<string> = {
+    fetch: () => new Promise<string>(() => {}), // never answers, and does not listen
+    play: async (clip) => void played.push(clip),
+  }
+  const stop = new AbortController()
+  const done = sayInOrder(['one', 'two'], deaf, stop.signal)
+  await settle()
+  stop.abort()
+  assert.equal(await done, 'stopped')
+  assert.deepEqual(played, [])
+})

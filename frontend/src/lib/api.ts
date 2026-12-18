@@ -9,6 +9,17 @@ async function get<T>(path: string): Promise<T> {
   return res.json() as Promise<T>
 }
 
+/** Why the backend refused, in its own words when it gave them as a sentence; else `fallback`. */
+async function reason(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json()
+    if (typeof body.detail === 'string' && body.detail) return body.detail
+  } catch {
+    /* not JSON: keep the generic message */
+  }
+  return fallback
+}
+
 export const api = {
   health: () => get<Health>('/health'),
   sessions: () => get<SessionSummary[]>('/sessions'),
@@ -20,22 +31,28 @@ export const api = {
     const form = new FormData()
     form.append('file', audio, 'voice.wav')
     const res = await fetch(`${API}/transcribe`, { method: 'POST', body: form })
-    if (!res.ok) {
-      let detail = `Transcription failed (HTTP ${res.status}).`
-      try {
-        const body = await res.json()
-        if (typeof body.detail === 'string') detail = body.detail
-      } catch {
-        /* not JSON: keep the generic message */
-      }
-      throw new Error(detail)
-    }
+    if (!res.ok) throw new Error(await reason(res, `Transcription failed (HTTP ${res.status}).`))
     return ((await res.json()) as { text: string }).text
+  },
+  /** Has the backend get one sentence spoken by Kokoro on the voice server. Returns the sound, a WAV file. */
+  speak: async (text: string, signal: AbortSignal): Promise<ArrayBuffer> => {
+    const res = await fetch(`${API}/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal })
+    if (!res.ok) throw new Error(await reason(res, `Axiom couldn’t speak (HTTP ${res.status}).`))
+    return res.arrayBuffer()
   },
   forget: async (id: string) => {
     const res = await fetch(`${API}/memory/${encodeURIComponent(id)}`, { method: 'DELETE' })
     if (!res.ok) throw new Error(`/memory/${id} → HTTP ${res.status}`)
   },
+}
+
+/**
+ * The message that starts a turn on the chat socket. `spoken` asks for an answer that opens with
+ * sentences to read aloud; a typed message is sent without it, exactly as it always was.
+ */
+export function chatMessage(text: string, sessionId: string | null, spoken: boolean) {
+  const message = { type: 'message' as const, text: text.trim(), session_id: sessionId }
+  return spoken ? { ...message, spoken: true as const } : message
 }
 
 /** URL for showing a workspace file (e.g. an <img src>). */

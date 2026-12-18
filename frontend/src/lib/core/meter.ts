@@ -6,10 +6,10 @@ import { follow, loudness } from './level'
 
 const TICK = 50 // ms between readings
 
-type AudioContextClass = typeof AudioContext
+export type AudioContextClass = typeof AudioContext
 
 /** The browser's audio context, under either of its names. */
-function audioClass(): AudioContextClass | undefined {
+export function audioClass(): AudioContextClass | undefined {
   const scope: { AudioContext?: AudioContextClass; webkitAudioContext?: AudioContextClass } = globalThis
   return scope.AudioContext ?? scope.webkitAudioContext
 }

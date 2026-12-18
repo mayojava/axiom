@@ -36,6 +36,24 @@ export function chooseVoice(voice: ServerStatus | undefined, systemVoices: reado
   return own ? { kind: 'system', name: own.name, voiceURI: own.voiceURI, reason } : { kind: 'none', reason }
 }
 
+// ---------- the Kokoro row in System status ----------
+
+export type SpeechRow = { label: string; tone: 'positive' | 'working' | 'negative' | 'neutral'; note: string; title: string }
+
+/** How Kokoro shows in System status: its state, and on hover the reason when it can't speak. */
+export function speechRow(voice: ServerStatus | undefined): SpeechRow {
+  const note = 'Axiom’s voice'
+  if (!voice) return { label: 'Unknown', tone: 'neutral', note, title: 'Checking status…' }
+  if (!voice.up) return { label: 'Offline', tone: 'negative', note, title: whyNotKokoro(voice) }
+  if (voice.speech?.ready) {
+    const name = voice.speech.voice
+    return { label: 'Online', tone: 'positive', note: name ? `${note} · ${name}` : note, title: name ? `Kokoro is ready to speak with the voice ${name}.` : 'Kokoro is ready to speak.' }
+  }
+  const title = whyNotKokoro(voice)
+  // The voice server says "Loading Kokoro…" while it loads. Any other reason means it can't speak.
+  return /^loading\b/i.test(title) ? { label: 'Loading', tone: 'working', note, title } : { label: 'Unavailable', tone: 'neutral', note, title }
+}
+
 // ---------- the switch ----------
 
 /** Where the browser remembers whether voice replies are on. */

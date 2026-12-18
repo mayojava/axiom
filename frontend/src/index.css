@@ -957,8 +957,10 @@ button,a,textarea,summary {
   color: var(--dim);
 }
 
-/* The voice button's icon. Axiom has one orb, the core; this is only a microphone. */
-.voice-chip {
+/* The voice button's icon. Axiom has one orb, the core; this is only a microphone. The voice
+   replies switch beside it is a loudspeaker of the same size. */
+.voice-chip,
+.replies-control {
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -971,20 +973,28 @@ button,a,textarea,summary {
   transition: border-color .2s,background-color .2s,color .2s;
 }
 
-.voice-chip svg {
+.voice-chip svg,
+.replies-control svg {
   width: 15px;
   height: 15px;
 }
 
-.voice-chip.off {
+.voice-chip.off,
+.replies-control.is-silent {
   border-color: var(--edge);
   color: var(--dim);
   opacity: .72;
 }
 
-.voice-control:not(:disabled):hover .voice-chip {
+.voice-control:not(:disabled):hover .voice-chip,
+.replies-control:hover {
   border-color: var(--ion);
   background: var(--glass-hi);
+}
+
+.replies-control {
+  padding: 0;
+  cursor: pointer;
 }
 
 .send-button {
@@ -2214,7 +2224,7 @@ button,a,textarea,summary {
   .assistant-content { padding-left: 10px; margin-left: 5px; }
   .message-column { padding: 17px 13px 21px; }
   .rail-action.selected::before { left: -3px; }
-  .voice-chip { width: 27px; height: 27px; }
+  .voice-chip, .replies-control { width: 27px; height: 27px; }
   .voice-soon { display: none; }
   .composer-hint { font-size: 10px; line-height: 1.6; }
 }

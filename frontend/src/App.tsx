@@ -11,10 +11,12 @@ import { TurnView } from './components/TurnView'
 import { useAgent } from './hooks/useAgent'
 import { usePoll } from './hooks/usePoll'
 import { useRecorder } from './hooks/useRecorder'
+import { useSpeaker } from './hooks/useSpeaker'
 import { api } from './lib/api'
 import { corePlace, describePresence, hasPendingApproval, impulseOf, newsSince, NOTHING_SEEN } from './lib/core/presence'
 import { coreSignal, kick, strike } from './lib/core/signal'
 import { moveWith } from './lib/core/transition'
+import { replyAloud } from './lib/voice/say'
 import type { DoneEvent } from './lib/types'
 
 const SUGGESTIONS: Suggestion[] = [
@@ -51,22 +53,45 @@ export default function App() {
   const [lineInView, setLineInView] = useState(true) // the running turn's working line is on screen
   const scrollRef = useRef<HTMLDivElement>(null)
 
+  // ---------- Axiom's voice: the answer to a spoken message is said aloud ----------
+  const speaker = useSpeaker({
+    voice: health.error ? undefined : health.data?.servers.voice,
+    onLevel: (level) => {
+      coreSignal.level = level // the core moves with Axiom's voice, as it does with yours
+    },
+    onError: setVoiceError,
+  })
+
   // ---------- sending ----------
   // A message goes a moment after it is asked for: the browser runs a view transition's update a
   // frame later, and a transcription takes seconds. So the code that sends reads the latest state
   // from here, not the state it was created with, or two quick presses of Enter would send twice.
-  const latest = useRef({ draft, send: agent.send, canSend: false })
-  latest.current = { draft, send: agent.send, canSend: !agent.busy && agent.connection === 'open' }
+  const latest = useRef({ draft, send: agent.send, canSend: false, answersAloud: false, stopSpeaking: () => {} })
+  latest.current = {
+    draft,
+    send: agent.send,
+    canSend: !agent.busy && agent.connection === 'open',
+    // A spoken message is answered aloud while voice replies are on and there is a voice to answer with.
+    answersAloud: speaker.replies && speaker.choice.kind !== 'none',
+    stopSpeaking: speaker.stop,
+  }
+  const spokenTurn = useRef(false) // the turn on screen was sent as a spoken message, to be answered aloud
 
   /**
    * Sends the message box, or `words` when given, and moves the core to the new turn as it appears.
    * `spoken` words that can't be sent right now go into the box instead of being lost.
+   * A message that is sent ends whatever Axiom was saying.
    */
   const send = useCallback((words?: string, spoken = false) => {
     const deliver = () => {
       const text = words ?? latest.current.draft
+      const aloud = spoken && latest.current.answersAloud
       try {
-        const sent = latest.current.send(text)
+        const sent = latest.current.send(text, aloud)
+        if (sent) {
+          latest.current.stopSpeaking()
+          spokenTurn.current = aloud
+        }
         if (sent && !spoken) setDraft('')
         else if (!sent && spoken) setDraft((current) => (current ? `${current} ${text}` : text))
       } finally {
@@ -107,10 +132,15 @@ export default function App() {
       setTranscribing(false)
     },
   })
+  const micOpen = useRef(false)
+  micOpen.current = recorder.state !== 'idle'
   const toggleVoice = () => {
     setVoiceError(null)
-    if (recorder.state === 'recording') recorder.stop()
-    else if (recorder.state === 'idle' && !transcribing) void recorder.start()
+    if (recorder.state === 'recording') return recorder.stop()
+    if (recorder.state !== 'idle' || transcribing) return
+    speaker.prime() // inside the click: a browser lets sound start only from one
+    speaker.stop() // Axiom never talks over the microphone
+    void recorder.start()
   }
   const openPanel = (tab: PanelTab) => {
     setPanelTab(tab)
@@ -126,6 +156,8 @@ export default function App() {
   }
   const newSession = () => {
     if (agent.busy) return
+    speaker.stop()
+    spokenTurn.current = false
     agent.newSession()
     setDraft('')
     setSessionError(null)
@@ -133,6 +165,8 @@ export default function App() {
   }
   const openSession = async (id: string) => {
     if (agent.busy) return
+    speaker.stop()
+    spokenTurn.current = false
     setSessionError(null)
     try {
       await agent.openSession(id)
@@ -150,19 +184,28 @@ export default function App() {
   }, [agent.turns])
   // The core answers what happens in the running turn: a ring goes out for each tool step, a
   // larger one for the answer. A conversation that is reopened is history, and rings nothing.
+  // In a turn that was sent as a spoken message, Axiom also says the opening of its answer, and
+  // says so each time a tool needs your approval.
   const seen = useRef(NOTHING_SEEN)
+  const say = speaker.say
   useEffect(() => {
     const { news, seen: now } = newsSince(seen.current, agent.turns, agent.busy)
     seen.current = now
     for (const event of news) strike(coreSignal, impulseOf(event), performance.now() / 1000)
-  }, [agent.turns, agent.busy])
+    const words = replyAloud(news, spokenTurn.current, micOpen.current)
+    if (words) void say(words)
+  }, [agent.turns, agent.busy, say])
+  // Esc serves the voice first: it stops Axiom speaking. Otherwise it closes the details panel.
+  const { speaking, stop: stopSpeaking } = speaker
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !historyOpen) setPanelOpen(false)
+      if (event.key !== 'Escape') return
+      if (speaking) stopSpeaking()
+      else if (!historyOpen) setPanelOpen(false)
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
-  }, [historyOpen])
+  }, [historyOpen, speaking, stopSpeaking])
   const lastDone = useMemo(() => {
     for (let i = agent.turns.length - 1; i >= 0; i--) {
       const done = agent.turns[i].events.find((event): event is DoneEvent => event.type === 'done')
@@ -187,6 +230,7 @@ export default function App() {
     voice: transcribing ? 'transcribing' : recorder.state,
     countdown: recorder.countdown,
     sendsOnPause: recorder.sendsOnPause,
+    speaking: speaker.speaking,
   })
   const place = corePlace(agent.turns.length, agent.busy, lineInView)
 
@@ -232,6 +276,10 @@ export default function App() {
           available: Boolean(health.data?.servers.voice.up) && !health.error,
           error: voiceError,
           onToggle: toggleVoice,
+          speaking: speaker.speaking,
+          replies: speaker.replies,
+          choice: speaker.choice,
+          onReplies: () => speaker.setReplies(!speaker.replies),
         }} />
         </div>
       </main>

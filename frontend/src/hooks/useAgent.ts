@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, chatSocketUrl } from '../lib/api'
+import { api, chatMessage, chatSocketUrl } from '../lib/api'
 import type { AgentEvent, ServerMessage, Turn } from '../lib/types'
 
 export type Connection = 'connecting' | 'open' | 'closed'
 
 /**
  * Owns the chat WebSocket and the current conversation.
- * - send(text): starts a turn; events stream into the last turn as they arrive
+ * - send(text, spoken): starts a turn; events stream into the last turn as they arrive.
+ *   `spoken` asks for an answer that opens with sentences to read aloud
  * - openSession(id) / newSession(): switch conversations
  * - onTurnEnd: called after "done" or "error" so the app can refresh files, sessions, health
  */
@@ -78,13 +79,13 @@ export function useAgent(onTurnEnd: () => void) {
   }, [])
 
   const send = useCallback(
-    (text: string) => {
+    (text: string, spoken = false) => {
       const ws = wsRef.current
       const clean = text.trim()
       if (!clean || busy || !ws || ws.readyState !== WebSocket.OPEN) return false
       setTurns((prev) => [...prev, { user: clean, events: [], started: Date.now() / 1000 }])
       setBusy(true)
-      ws.send(JSON.stringify({ type: 'message', text: clean, session_id: sessionId }))
+      ws.send(JSON.stringify(chatMessage(clean, sessionId, spoken)))
       return true
     },
     [busy, sessionId],
