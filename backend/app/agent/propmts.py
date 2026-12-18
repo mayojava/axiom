@@ -89,9 +89,27 @@ Formatting (the app renders your markdown):
   The JSON must be valid: double quotes, no comments, no trailing commas."""
 
 
-def system_prompt():
+# Added to the prompt for one turn, when the user spoke their message and the app will read the
+# start of the answer aloud (the page says the first one to three sentences of plain prose).
+SPOKEN_RULES = """The user said this message aloud, and the start of your answer will be read aloud to them.
+For this answer:
+- Begin with one to three short sentences that answer in plain spoken words, the way you would
+  say it to someone in the room. No markdown, lists, links or code in those sentences.
+- In those sentences, numbers, years, percentages and amounts in dollars, pounds or euros may be
+  figures ("14%", "$315"). Write every other unit or sign as a word: "29 degrees" not "29°C",
+  "5 kilometres" not "5 km", "about" not "~".
+- Only those opening sentences are read aloud. Everything after them is shown on screen and not
+  spoken: put tables, sources, links, code and rich blocks there, after a blank line, and do not
+  repeat the opening.
+- If the opening is the whole answer, stop there.
+- The formatting rules above apply to the part on screen: the opening carries no links, so cite
+  the sources for what it says in the part on screen, and a stat block goes after the opening."""
+
+
+def system_prompt(spoken=False):
     # A function, not a constant, so the date and remembered facts are fresh every turn
     # (sessions.start_turn rebuilds the system message before each user message).
     now = datetime.now().strftime("%A %d %B %Y, %H:%M")
     about_user = memory.prompt_section()
-    return f"Current date and time: {now}.\n\n{RULES}" + (f"\n\n{about_user}" if about_user else "")
+    return (f"Current date and time: {now}.\n\n{RULES}" + (f"\n\n{about_user}" if about_user else "")
+            + (f"\n\n{SPOKEN_RULES}" if spoken else ""))

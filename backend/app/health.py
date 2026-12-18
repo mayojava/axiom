@@ -31,10 +31,14 @@ async def check_server(client, url):
         ms = int((time.perf_counter() - start) * 1000)
         info = r.json()
         model = info.get("model")   # the server's own name for what it runs, e.g. "Qwen-Image 2.1"
+        # The voice server also says whether it can talk back. That goes to the page as it came;
+        # a server that says nothing about speech (the image server, an older voice server) gets no key.
+        speech = info.get("speech")
+        extra = {"speech": speech} if isinstance(speech, dict) else {}
         if not info.get("ready"):
-            return {"up": False, "ms": ms, "detail": "loading model", "model": model}
+            return {"up": False, "ms": ms, "detail": "loading model", "model": model, **extra}
         detail = "busy" if info.get("busy") else (model or url)
-        return {"up": True, "ms": ms, "detail": detail, "model": model}
+        return {"up": True, "ms": ms, "detail": detail, "model": model, **extra}
     except (httpx.HTTPError, ValueError) as e:
         return {"up": False, "ms": None, "detail": type(e).__name__}
 

@@ -33,7 +33,7 @@
 ## Where things are checked
 
 - Voice server tests: `cd servers && .venv/bin/python -m unittest discover -s tests -v`
-- Backend tests: `cd backend && python -m unittest discover -s tests -t . -v` in the backend's own environment (laptop A). On the voice laptop that environment does not exist; the same tests run there with the voice environment's Python, `httpx` lent from another Python on the Mac and stand-ins for the three packages nothing here uses (`openai`, `ddgs`, `trafilatura`). That runner is a scratch file, not part of the repo.
+- Backend tests: `backend/.venv/bin/python -m unittest discover -s tests -v` from the repo root, in the backend's own environment (laptop A). They sit in the repo's `tests/` folder, where the backend's tests already are. On the voice laptop that environment does not exist; the same tests run there with the voice environment's Python, `httpx` lent from another Python on the Mac and stand-ins for the three packages nothing here uses (`openai`, `ddgs`, `trafilatura`). That runner is a scratch file, not part of the repo.
 - Page tests: `npm --prefix frontend test`. One file: `(cd frontend && node --import ./tests/resolve.mjs --test tests/<name>.test.ts)`.
 - Type check: the project's `npm --prefix frontend run typecheck` on laptop A; on the voice laptop a TypeScript already on the Mac, under the project's `tsconfig`.
 
@@ -111,7 +111,7 @@
 
 **Files:**
 - Modify: `backend/app/voice.py`, `backend/app/main.py`, `backend/app/health.py`, `backend/app/sessions.py`, `backend/app/agent/propmts.py`
-- Test: `backend/tests/__init__.py`, `backend/tests/test_prompt.py`, `backend/tests/test_sessions.py`, `backend/tests/test_speak.py`, `backend/tests/test_health.py`, `backend/tests/test_main.py`
+- Test: `tests/test_speak.py` (the client, the route, health), `tests/test_spoken_turn.py` (the prompt, the session, the socket)
 
 **Interfaces:**
 - Produces:
@@ -120,12 +120,12 @@
   - `GET /health`: `servers.voice.speech` is the voice server's `speech` object, unchanged; the key is absent when the voice server sent none.
   - Chat messages may carry `"spoken": true`. `sessions.start_turn(session, text, spoken=False)`; `propmts.system_prompt(spoken=False)`; `propmts.SPOKEN_RULES`.
 
-- [ ] **Step 1: Write the failing tests.** `backend/tests/__init__.py` sets stand-in values for `OMLX_API_KEY`, `MODEL` and `TAVILY_API_KEY` when they are not set, so the tests never hold a real key. The tests that need a voice server start a small stand-in on `127.0.0.1` with `http.server` and point `voice.VOICE_URL` at it.
-  - `test_prompt.py`: `SPOKEN_RULES` is not in `system_prompt()`; `system_prompt(spoken=True)` is `system_prompt()` followed by a blank line and `SPOKEN_RULES` (compared with the date line left out); the rules name one to three sentences, figures for percentages and dollars, words for other units, and that a stat block goes after the opening.
-  - `test_sessions.py`: a spoken turn puts the rules in the system message; the typed turn after it has a system message without them; the turn has exactly the keys `user`, `events`, `started` and the session gains no key.
-  - `test_speak.py`: the stand-in receives `{"text": <trimmed>}` and the token header, and `speak` returns its bytes; empty and 601 characters are refused with status 422 and the stand-in is never called; 404 gives a message that says to restart the voice server from the updated code; 401 gives the token message; 503 with a detail carries the detail and status 503; 422 keeps 422; a closed port gives status 503 and "Can't reach the voice server"; a stand-in slower than `SPEAK_TIMEOUT` (patched to a fraction of a second) gives 504; a proxy set in the environment is not used.
-  - `test_health.py`: `check_server` passes a `speech` object through unchanged, and adds no `speech` key when the server sent none.
-  - `test_main.py`: the `/speak` route returns `audio/wav` with the bytes from `voice.speak`, and turns a `VoiceError` into its status and message; over a stand-in socket, a message with `"spoken": true` reaches the agent with the rules in its system message and the next message without `spoken` reaches it without them; `"spoken": "yes"` is not spoken.
+- [ ] **Step 1: Write the failing tests.** Like the tests already in `tests/`, they import the backend with stand-in values for `OMLX_API_KEY`, `MODEL` and `TAVILY_API_KEY`. The tests that need a voice server start a small stand-in on `127.0.0.1` with `http.server` and point `voice.VOICE_URL` at it.
+  - The prompt: `SPOKEN_RULES` is not in `system_prompt()`; `system_prompt(spoken=True)` is `system_prompt()` followed by a blank line and `SPOKEN_RULES` (compared with the date line left out); the rules name one to three sentences, figures for percentages and dollars, words for other units, and that a stat block goes after the opening.
+  - The session: a spoken turn puts the rules in the system message; the typed turn after it has a system message without them; the turn has exactly the keys `user`, `events`, `started` and the session gains no key.
+  - The client: the stand-in receives `{"text": <trimmed>}` and the token header, and `speak` returns its bytes; empty and 601 characters are refused with status 422 and the stand-in is never called; 404 gives a message that says to restart the voice server from the updated code; 401 gives the token message; 503 with a detail carries the detail and status 503; 422 keeps 422; a closed port gives status 503 and "Can't reach the voice server", and so does a voice laptop that does not take the connection within 5 seconds; a stand-in slower than `SPEAK_TIMEOUT` (patched to a fraction of a second) gives 504; a proxy set in the environment is not used.
+  - Health: `check_server` passes a `speech` object through unchanged, and adds no `speech` key when the server sent none.
+  - The route and the socket: the `/speak` route returns `audio/wav` with the bytes from `voice.speak`, and turns a `VoiceError` into its status and message; over a stand-in socket, a message with `"spoken": true` reaches the agent with the rules in its system message and the next message without `spoken` reaches it without them; `"spoken": "yes"` is not spoken.
 - [ ] **Step 2: Run them.** Expected: FAIL (`voice` has no `speak`; `system_prompt` takes no `spoken`).
 - [ ] **Step 3: Write the code.** `voice.speak` posts JSON with `trust_env=False` and the 60-second limit and has its own wording for speech errors. `main.py`: `SpeakRequest`, the route, and `spoken = msg.get("spoken") is True` handed to `start_turn`. `health.check_server` copies `speech` when the server sent one. `SPOKEN_RULES` holds the rules of the design's "What Axiom says" in the prompt's own voice, and goes last in the prompt.
 - [ ] **Step 4: Run them.** Expected: all pass.

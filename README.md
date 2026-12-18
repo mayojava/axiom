@@ -60,7 +60,7 @@ python3 -m unittest discover -s tests -p 'test_start.py' -v
 
 These tests use small temporary processes and local HTTP servers; they do not load or download model weights.
 
-Run all launcher, scores, page-reading, and session-date tests using the backend environment:
+Run all launcher, scores, page-reading, session-date, and speech tests using the backend environment:
 
 ```bash
 backend/.venv/bin/python -m unittest discover -s tests -v

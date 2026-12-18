@@ -1,9 +1,10 @@
 import asyncio
 from contextlib import aclosing
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 from app import memory, sessions, voice
 from app.agent import events
@@ -79,6 +80,23 @@ async def transcribe(file: UploadFile = File(...), language: str | None = Form(N
     return {"text": text}
 
 
+class SpeakRequest(BaseModel):
+    text: str = ""
+
+
+@app.post('/speak')
+async def speak(request: SpeakRequest):
+    """The opening of an answer → the voice server → a WAV for the browser to play.
+
+    Like /transcribe, the browser only talks to this backend. Nothing is stored here.
+    """
+    try:
+        audio = await voice.speak(request.text)
+    except voice.VoiceError as error:
+        raise HTTPException(error.status, str(error))
+    return Response(audio, media_type="audio/wav")
+
+
 # ---------- memory ----------
 
 @app.get('/memory')
@@ -129,6 +147,8 @@ async def chat(ws: WebSocket):
 
     Client sends:  {"type": "message", "text": "...", "session_id": "<id or null>"}
                    {"type": "approval", "id": "<call id>", "approved": true|false}
+    A message may add "spoken": true: it was said aloud and the start of its answer will be
+    read aloud, so that one turn is asked to open with a few plain sentences.
     Server sends:  {"type": "session", ...} once per turn, then every agent event.
 
     A reader task receives EVERYTHING the browser sends, even mid-turn: approvals go
@@ -174,7 +194,7 @@ async def chat(ws: WebSocket):
 
             busy_sessions.add(session["id"])
             try:
-                turn = sessions.start_turn(session, text)
+                turn = sessions.start_turn(session, text, spoken=msg.get("spoken") is True)
                 sessions.save(session)
                 await ws.send_json({"type": "session", "id": session["id"],
                                     "title": session["title"]})
