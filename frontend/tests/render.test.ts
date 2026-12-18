@@ -73,7 +73,7 @@ const draw = (size: number, changes: Partial<CoreFrame> = {}) => {
   return recording
 }
 
-const PHASES: CorePhase[] = ['idle', 'listening', 'thinking', 'working', 'waiting', 'offline']
+const PHASES: CorePhase[] = ['idle', 'listening', 'speaking', 'thinking', 'working', 'waiting', 'offline']
 const count = (calls: Call[], name: string) => calls.filter((call) => call.name === name).length
 /** Rings centred on the canvas and wider than the sphere: only pings draw those. */
 const rings = (calls: Call[], size: number) =>
@@ -111,7 +111,7 @@ test('survives a frame full of nonsense', () => {
 
 test('stays inside its square', () => {
   for (const size of [32, 38, 56, 72, 132, 300, 320]) {
-    for (const phase of ['listening', 'working'] as const) {
+    for (const phase of ['listening', 'speaking', 'working'] as const) {
       for (const look of [-1, 1]) {
         const { calls } = draw(size, { phase, energy: 1, level: 1, lookX: look, lookY: look, pings: [0, 0.3, 0.9, PING_LIFE - 0.01] })
         const inside = (value: number) => value >= -1 && value <= size + 1
@@ -214,8 +214,35 @@ test('a louder voice reaches further while listening', () => {
   }
 })
 
-test('draws no aura unless it is listening', () => {
-  for (const phase of PHASES.filter((phase) => phase !== 'listening')) {
+test('draws no aura unless it is listening or speaking', () => {
+  for (const phase of PHASES.filter((phase) => phase !== 'listening' && phase !== 'speaking')) {
     assert.equal(draw(300, { phase, level: 1 }).paths.filter((path) => path.closed).length, 0, phase)
   }
+})
+
+// ---------- speaking ----------
+
+test('draws an aura while speaking', () => {
+  assert.equal(draw(300, { phase: 'speaking' }).paths.filter((path) => path.closed).length, 1)
+})
+
+test('Axiom’s own voice reaches further the louder it is', () => {
+  for (const size of [72, 300]) {
+    const quiet = draw(size, { phase: 'speaking', level: 0 }).paths.find((path) => path.closed)!
+    const loud = draw(size, { phase: 'speaking', level: 1 }).paths.find((path) => path.closed)!
+    assert.ok(reach(loud, size) > reach(quiet, size) * 1.05, `the aura did not grow at ${size}px`)
+  }
+})
+
+test('in the header, where the line has no room to swell, Axiom’s voice makes it brighter', () => {
+  // The aura is the last thing drawn, so the last colour set is its own.
+  const strength = (level: number) => Number(draw(38, { phase: 'speaking', level }).styles.at(-1)?.match(/,([\d.]+)\)$/)?.[1])
+  assert.ok(strength(1) > strength(0) + 0.3, `${strength(0)} to ${strength(1)}`)
+})
+
+test('speaking is drawn in Axiom’s own colour, not the microphone’s', () => {
+  const speaking = draw(72, { phase: 'speaking', level: 1 }).styles
+  assert.ok(speaking.some((style) => style.includes(CORE_COLOURS.speaking)))
+  assert.ok(!speaking.some((style) => style.includes(CORE_COLOURS.listening)))
+  assert.equal(CORE_COLOURS.speaking, CORE_COLOURS.idle)
 })

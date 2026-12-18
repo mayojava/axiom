@@ -4,7 +4,7 @@ import type { Connection } from '../../hooks/useAgent'
 import type { AgentEvent, ToolCallEvent, Turn } from '../types'
 import { listeningDetail } from '../voice/wording'
 
-export type CorePhase = 'idle' | 'listening' | 'thinking' | 'working' | 'waiting' | 'offline'
+export type CorePhase = 'idle' | 'listening' | 'speaking' | 'thinking' | 'working' | 'waiting' | 'offline'
 
 /** The core is in exactly one place: centre screen, in the running turn, or in the header. */
 export type CorePlace = 'centre' | 'turn' | 'header'
@@ -20,6 +20,7 @@ export type PresenceInput = {
   voice?: VoiceState
   countdown?: number | null // whole seconds before a pause sends the recording; null while nothing counts down
   sendsOnPause?: boolean // the recorder can hear a pause; without that, Stop is the only way to send
+  speaking?: boolean // Axiom is saying its answer aloud
 }
 
 export type Presence = {
@@ -57,7 +58,7 @@ function runningCall(turn?: Turn) {
 const plain = (phase: CorePhase, label: string, detail: string): Presence => ({ phase, label, detail, headline: label, subject: '' })
 
 /** The first condition that holds wins, so a lost connection outranks a running turn, which outranks a recording. */
-export function describePresence({ connection, busy, modelReady, checking, turn, voice = 'idle', countdown = null, sendsOnPause = false }: PresenceInput): Presence {
+export function describePresence({ connection, busy, modelReady, checking, turn, voice = 'idle', countdown = null, sendsOnPause = false, speaking = false }: PresenceInput): Presence {
   if (connection !== 'open') {
     return plain('offline', connection === 'connecting' ? 'Connecting' : 'Agent offline', 'Connecting to the agent server…')
   }
@@ -69,6 +70,9 @@ export function describePresence({ connection, busy, modelReady, checking, turn,
     const detail = Object.hasOwn(ACTIVITY, running.name) ? ACTIVITY[running.name] : 'Working on your request.'
     return { phase: 'working', label: 'Intelligence active', detail, headline: detail.replace(/\.$/, ''), subject: subjectOf(running) }
   }
+  // After a running turn, so that a request for approval shows while Axiom says it needs one;
+  // before listening, because the microphone is never open while Axiom speaks.
+  if (speaking) return plain('speaking', 'Speaking', 'Saying the answer aloud.')
   if (voice === 'recording') return plain('listening', 'Listening', listeningDetail(sendsOnPause, countdown))
   if (voice === 'processing' || voice === 'transcribing') return plain('thinking', 'Transcribing', 'Turning your voice into text.')
   if (!modelReady) {

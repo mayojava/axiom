@@ -120,6 +120,11 @@ test('a voice raises the energy while listening', () => {
   assert.ok(energyOf('listening', { level: 0.8, impulse: 0 }) > energyOf('listening', rest) + 0.3)
 })
 
+test('Axiom’s own voice raises the energy while speaking', () => {
+  assert.ok(energyOf('speaking', { level: 0.8, impulse: 0 }) > energyOf('speaking', rest) + 0.3)
+  assert.ok(energyOf('speaking', rest) > energyOf('idle', rest), 'speaking is livelier than waiting for you')
+})
+
 test('an impulse raises the energy', () => {
   assert.ok(energyOf('idle', { level: 0, impulse: 1 }) > energyOf('idle', rest) + 0.3)
 })

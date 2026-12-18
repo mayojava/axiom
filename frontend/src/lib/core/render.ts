@@ -10,7 +10,7 @@ export type CoreFrame = {
   spin: number // radians the globe has turned. The caller adds to it each frame, so a change of speed never makes it jump.
   phase: CorePhase
   energy: number // 0..1, see energyOf
-  level: number // 0..1 microphone loudness
+  level: number // 0..1: how loud your voice is while listening, and Axiom's own while speaking
   lookX: number // -1..1, where the pointer is
   lookY: number
   pings: number[] // how many seconds ago each recent strike happened
@@ -32,6 +32,7 @@ export const CORE_COLOURS: Record<CorePhase, string> = {
   thinking: '255,181,97',
   working: '255,181,97',
   listening: '255,224,166',
+  speaking: '255,181,97',
   waiting: '142,203,255',
   offline: '128,121,146',
 }
@@ -78,8 +79,8 @@ export function drawCore(context: CoreContext, size: number, frame: CoreFrame): 
   const time = real(frame.time)
   const spin = real(frame.spin)
   const energy = share(frame.energy)
-  const listening = frame.phase === 'listening'
-  const level = listening ? share(frame.level) : 0
+  const voiced = frame.phase === 'listening' || frame.phase === 'speaking' // a voice is sounding: yours or Axiom's
+  const level = voiced ? share(frame.level) : 0
   const rgb = CORE_COLOURS[frame.phase] ?? CORE_COLOURS.idle
   const colour = (alpha: number) => `rgba(${rgb},${Math.max(0, Math.min(1, alpha)).toFixed(3)})`
 
@@ -185,8 +186,8 @@ export function drawCore(context: CoreContext, size: number, frame: CoreFrame): 
     }
   }
 
-  // The orbit and its marker. While listening the aura takes its place.
-  if (detail.orbit && !listening) {
+  // The orbit and its marker. While a voice sounds the aura takes its place.
+  if (detail.orbit && !voiced) {
     const wide = radius * 1.21
     const tall = radius * 0.75
     context.strokeStyle = colour(0.22 + 0.12 * energy)
@@ -224,8 +225,8 @@ export function drawCore(context: CoreContext, size: number, frame: CoreFrame): 
     context.stroke()
   }
 
-  // While listening: a closed line round the sphere that swells and wobbles with the voice.
-  if (listening) {
+  // While listening or speaking: a closed line round the sphere that swells and wobbles with the voice.
+  if (voiced) {
     const steps = tier === 'small' ? 36 : 96
     const limit = size * 0.445
     context.strokeStyle = colour(0.34 + 0.45 * level)

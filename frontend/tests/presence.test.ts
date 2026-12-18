@@ -295,3 +295,31 @@ test('an empty conversation has no news', () => {
   assert.deepEqual(newsSince(NOTHING_SEEN, [], false), { news: [], seen: NOTHING_SEEN })
   assert.deepEqual(newsSince({ turns: 3, events: 2, live: true }, [], false), { news: [], seen: NOTHING_SEEN })
 })
+
+// ---------- speaking ----------
+
+test('says it is speaking while the answer is read aloud', () => {
+  assert.deepEqual(copy({ ...ready, speaking: true }), ['speaking', 'Speaking', 'Saying the answer aloud.'])
+  assert.equal(describePresence({ ...ready, speaking: false }).phase, 'idle')
+})
+
+test('a running turn outranks speaking', () => {
+  const waiting = turn(call('a', 'write_file', { path: 'notes.md' }), request('a', 'write_file'))
+  const running = turn(call('a', 'web_search', { query: 'weather in Lagos' }))
+  assert.equal(describePresence({ ...ready, busy: true, speaking: true, turn: waiting }).phase, 'waiting')
+  assert.equal(describePresence({ ...ready, busy: true, speaking: true, turn: running }).phase, 'working')
+  assert.equal(describePresence({ ...ready, busy: true, speaking: true, turn: turn() }).phase, 'thinking')
+})
+
+test('speaking outranks listening and transcribing', () => {
+  assert.equal(describePresence({ ...ready, speaking: true, voice: 'recording' }).phase, 'speaking')
+  assert.equal(describePresence({ ...ready, speaking: true, voice: 'transcribing' }).phase, 'speaking')
+})
+
+test('a lost connection outranks speaking', () => {
+  assert.equal(describePresence({ ...ready, connection: 'closed', speaking: true }).phase, 'offline')
+})
+
+test('speaking shows even when the model has gone away meanwhile', () => {
+  assert.equal(describePresence({ ...ready, modelReady: false, speaking: true }).phase, 'speaking')
+})

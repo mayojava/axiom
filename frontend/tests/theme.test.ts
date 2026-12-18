@@ -150,6 +150,12 @@ test('in the stylesheet, the colour that asks for you is only on what waits for 
   assert.deepEqual(others.map((found) => `${found.selector} (line ${found.line})`), [])
 })
 
+test('in the stylesheet, speaking glows in Axiom’s own colour', () => {
+  const glow = ruleFor('.phase-speaking .orb-atmosphere').declarations.background
+  assert.ok(glow.includes('var(--ion)'), glow)
+  assert.ok(!glow.includes('var(--warn)') && !glow.includes('var(--flare)'), glow)
+})
+
 test('the browser chrome is the colour of the page', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   assert.equal(html.match(/name="theme-color" content="(#[0-9a-f]{6})"/)?.[1], palette.void)
@@ -161,6 +167,7 @@ test("the core is drawn in the stylesheet's colours", () => {
   assert.equal(CORE_COLOURS.thinking, drawn('ion'))
   assert.equal(CORE_COLOURS.working, drawn('ion'))
   assert.equal(CORE_COLOURS.listening, drawn('flare'))
+  assert.equal(CORE_COLOURS.speaking, drawn('ion'))
   assert.equal(CORE_COLOURS.waiting, drawn('warn'))
 })
 

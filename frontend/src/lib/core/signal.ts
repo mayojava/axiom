@@ -54,7 +54,7 @@ export function look(signal: CoreSignal, x: number, y: number) {
   signal.lookY = unit(y)
 }
 
-const BASE: Record<CorePhase, number> = { idle: 0.12, listening: 0.2, thinking: 0.45, working: 0.75, waiting: 0.2, offline: 0 }
+const BASE: Record<CorePhase, number> = { idle: 0.12, listening: 0.2, speaking: 0.3, thinking: 0.45, working: 0.75, waiting: 0.2, offline: 0 }
 const share = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0)
 
 /** How lively the core should be, 0..1: a floor set by its phase, raised by impulses and by the voice. */

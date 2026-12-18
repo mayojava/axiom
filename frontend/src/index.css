@@ -2156,6 +2156,7 @@ button,a,textarea,summary {
 .phase-offline { opacity: .6; }
 .phase-waiting .orb-atmosphere { background: radial-gradient(circle,color-mix(in srgb, var(--warn) 8%, transparent),transparent 68%); }
 .phase-listening .orb-atmosphere { background: radial-gradient(circle,color-mix(in srgb, var(--flare) 11%, transparent),transparent 68%); opacity: 1; }
+.phase-speaking .orb-atmosphere { background: radial-gradient(circle,color-mix(in srgb, var(--ion) 11%, transparent),transparent 68%); opacity: 1; }
 .phase-working .orb-atmosphere { opacity: 1; }
 
 /* ---------- the core moving between its places ----------
