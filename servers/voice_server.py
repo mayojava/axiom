@@ -1,4 +1,5 @@
-"""Axiom voice server: speech-to-text with Cohere Transcribe 2, meant to run on a second laptop.
+"""Axiom voice server: speech-to-text with Cohere Transcribe 2 and speech with Kokoro, meant to
+run on a second laptop.
 
 On the voice laptop (laptop B):
 
@@ -10,8 +11,11 @@ http://<laptop-b-address>:8002 and sends the same VOICE_TOKEN.
 
 Settings (environment variables):
     VOICE_MODEL   Hugging Face id or local folder. Default: the 450M "nano" model.
-    VOICE_TOKEN   Shared secret. If set, /transcribe requires header X-Axiom-Token.
+    VOICE_TOKEN   Shared secret. If set, /transcribe and /speak require header X-Axiom-Token.
     VOICE_MAX_MB  Largest upload accepted, in MB. Default 100.
+    SPEECH        "off" starts without Kokoro: the server transcribes and does not speak. Default on.
+    SPEECH_VOICE  An English Kokoro voice: a name starting with a (American) or b (British). Default af_heart.
+    SPEECH_DEVICE Where Kokoro runs. Default cpu, which is quick enough; mps tries the GPU.
 """
 import hmac
 import os
@@ -22,8 +26,11 @@ import time
 from contextlib import asynccontextmanager
 
 import torch
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Response, UploadFile
+from pydantic import BaseModel
 from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+
+from speech import Speech, SpeechUnavailable, clean_text, settings
 
 MODEL_ID = os.environ.get("VOICE_MODEL", "CohereLabs/cohere-transcribe-2.0-nano")
 TOKEN = os.environ.get("VOICE_TOKEN", "")
@@ -41,6 +48,7 @@ else:
 processor = None
 model = None
 lock = threading.Lock()   # one transcription at a time: they share one GPU
+speaker = Speech(**settings(os.environ))   # Kokoro; nothing is loaded until the server has started
 
 
 @asynccontextmanager
@@ -57,6 +65,11 @@ async def lifespan(app):
     model.to(DEVICE)
     model.eval()
     print(f"Ready in {time.perf_counter() - start:.0f}s")
+    # Kokoro loads after Transcribe 2 and in the background, so dictation never waits for it.
+    try:
+        speaker.load_in_background()
+    except Exception as error:   # whatever happens to speech, the server transcribes
+        print(f"Speech could not start loading: {type(error).__name__}: {error}")
     yield
 
 
@@ -82,9 +95,9 @@ def transcribe_file(path: str, language: str | None) -> str:
 
 @app.get("/health")
 def health():
-    # No token needed: it reveals only whether the model is loaded.
+    # No token needed: it reveals only whether the models are loaded.
     return {"ready": model is not None, "model": "Transcribe 2" + (" nano" if "nano" in MODEL_ID else ""),
-            "device": DEVICE, "busy": lock.locked()}
+            "device": DEVICE, "busy": lock.locked(), "speech": speaker.status()}
 
 
 @app.post("/transcribe")
@@ -125,3 +138,30 @@ def transcribe(file: UploadFile = File(...),
         os.unlink(tmp.name)   # always clean up, even on errors
 
     return {"text": text, "ms": ms, "language": language}
+
+
+class SpeakRequest(BaseModel):
+    text: str = ""
+
+
+@app.post("/speak")
+def speak(request: SpeakRequest, x_axiom_token: str | None = Header(None)):
+    """The text as speech: a mono, 16-bit, 24 000 Hz WAV. Nothing is kept, and the words are never logged."""
+    # A plain `def`, like /transcribe: it runs in a worker thread, so /health stays responsive.
+    check_token(x_axiom_token)
+    try:
+        text = clean_text(request.text)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+
+    start = time.perf_counter()
+    try:
+        audio = speaker.speak(text)
+    except SpeechUnavailable as error:
+        raise HTTPException(503, str(error))
+    except Exception as error:
+        # Only the kind of error: its message could quote the words.
+        print(f"Could not speak {len(text)} characters: {type(error).__name__}")
+        raise HTTPException(500, f"Kokoro could not say that ({type(error).__name__}).")
+    print(f"Spoke {len(text)} characters in {int((time.perf_counter() - start) * 1000)} ms")
+    return Response(audio, media_type="audio/wav")

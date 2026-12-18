@@ -24,7 +24,7 @@ Logs appear in the terminal with service labels and are also saved to `.logs/bac
 
 **Ctrl+C stops all three services and their child processes**, including npm/Vite workers and image-model workers. Shutdown waits for them to exit and force-stops any that ignore graceful termination. This also applies during model loading, on terminal closure, and after a startup/runtime failure. The launcher uses `ps` and `lsof` (included with macOS) to verify and manage the processes.
 
-Qwen's **oMLX text-model server remains separately managed**. Start oMLX and load the model configured in `backend/.env` to enable chat. The launcher reports if that model is unavailable. Voice remains a coming-soon control; no voice server is started.
+Qwen's **oMLX text-model server remains separately managed**. Start oMLX and load the model configured in `backend/.env` to enable chat. The launcher reports if that model is unavailable. The voice server runs on a second laptop and is started there (see [Voice](#voice)).
 
 The service addresses above match the default `IMAGE_URL` and `FRONTEND_URL` settings. Keep those settings aligned if you customize the app configuration. Set `IMAGE_MODEL` in your shell to override the image server's default model.
 
@@ -73,6 +73,42 @@ npm --prefix frontend test
 ```
 
 These cover the interface's logic (status wording, the core's signal and drawing). They run on Node's built-in test runner, so they need Node 22.18 or newer and no installed packages.
+
+## Voice
+
+Voice runs on a second Mac, the voice laptop. On that laptop, from the repository root:
+
+```bash
+./start-voice.sh
+```
+
+It prints the `VOICE_URL` line to put in `backend/.env` on the laptop that runs Axiom. Set the same `VOICE_TOKEN` on both laptops to keep others on the network out.
+
+- **Dictation.** Click **Voice** and talk. Axiom sends your message when you pause for two seconds, after a two-second countdown that a word from you cancels. **Stop** sends at once.
+- **Talk back.** When you spoke your message, Axiom says the opening of its answer aloud, and the whole answer is on screen as always. The speaker button beside Voice turns spoken replies off and on. A typed message is never answered aloud.
+
+Talk back uses Kokoro on the voice laptop. Install it there once:
+
+```bash
+servers/.venv/bin/python -m pip install kokoro==0.9.4
+servers/.venv/bin/python -m spacy download en_core_web_sm
+```
+
+The first start after that downloads Kokoro's model and one voice (about 330 MB). Without Kokoro the voice server still starts and dictation works; Axiom then answers with the Mac's own voice if the browser has one, and otherwise stays silent. System status shows Kokoro in a row of its own, and the speaker button's tooltip names the voice in use or says why there is none.
+
+| Setting on the voice laptop | Default | What it does |
+| --- | --- | --- |
+| `SPEECH` | `on` | `off` starts without Kokoro |
+| `SPEECH_VOICE` | `af_heart` | Any English Kokoro voice: a name starting with `a` (American) or `b` (British) |
+| `SPEECH_DEVICE` | `cpu` | `mps` tries the GPU. The CPU already speaks several times faster than real time |
+
+Only the opening of Axiom's own answer is sent to be spoken, 600 characters at most. The voice server keeps no copy and logs the length and the time, never the words.
+
+Voice server tests, which load no model:
+
+```bash
+cd servers && .venv/bin/python -m unittest discover -s tests -v
+```
 
 ## Football scores and results
 

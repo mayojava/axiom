@@ -70,16 +70,19 @@ def to_wav(samples):
 def missing(british):
     """The first thing Kokoro needs that is not here, with the command that fixes it, or None."""
     if importlib.util.find_spec("kokoro") is None:
-        return "Kokoro is not installed. Install it with: servers/.venv/bin/pip install -r servers/requirements-voice.txt"
+        return ("Kokoro is not installed on the voice laptop. Install it there with: "
+                "servers/.venv/bin/python -m pip install kokoro==0.9.4")
     import spacy
     if not spacy.util.is_package(PACK):
-        return f"Kokoro's language pack is not installed. Install it with: servers/.venv/bin/python -m spacy download {PACK}"
+        return ("Kokoro's language pack is not installed on the voice laptop. Install it there with: "
+                f"servers/.venv/bin/python -m spacy download {PACK}")
     try:
         from misaki import espeak
         espeak.EspeakFallback(british=british)
     except Exception as error:
         return (f"Kokoro's espeak-ng did not load ({type(error).__name__}: {error}), so it would skip words it does "
-                "not know. Reinstall it with: servers/.venv/bin/pip install --force-reinstall espeakng-loader")
+                "not know. Reinstall it on the voice laptop with: "
+                "servers/.venv/bin/python -m pip install --force-reinstall espeakng-loader")
     return None
 
 

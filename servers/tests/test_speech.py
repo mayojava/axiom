@@ -9,8 +9,10 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import unittest
 import wave
+from unittest import mock
 
 import speech
 from speech import LOADING, Speech, SpeechUnavailable, check_voice, clean_text, settings, to_wav
@@ -106,6 +108,49 @@ class Wav(unittest.TestCase):
     def test_a_sample_that_is_not_a_number_is_silence_not_a_click(self):
         with wave.open(io.BytesIO(to_wav([0.25, float("nan"), float("inf")]))) as file:
             self.assertEqual(struct.unpack("<3h", file.readframes(3)), (8192, 0, 32767))
+
+
+class Missing(unittest.TestCase):
+    """What Kokoro needs, checked before it is built, so that starting installs nothing."""
+
+    def modules(self, pack=True, espeak_error=None):
+        asked = []
+
+        def fallback(british):
+            asked.append(british)
+            if espeak_error:
+                raise espeak_error
+
+        spacy = types.SimpleNamespace(util=types.SimpleNamespace(is_package=lambda name: pack and name == "en_core_web_sm"))
+        misaki = types.SimpleNamespace(espeak=types.SimpleNamespace(EspeakFallback=fallback))
+        return {"spacy": spacy, "misaki": misaki}, asked
+
+    def check(self, british=False, installed=True, **given):
+        modules, asked = self.modules(**given)
+        with mock.patch.dict(sys.modules, modules), \
+                mock.patch("importlib.util.find_spec", return_value=object() if installed else None):
+            return speech.missing(british), asked
+
+    def test_with_everything_there_nothing_is_missing(self):
+        self.assertEqual(self.check(british=True), (None, [True]))
+
+    def test_no_kokoro_gives_the_command_that_installs_it_and_looks_no_further(self):
+        reason, asked = self.check(installed=False, pack=False)
+        self.assertIn("Kokoro is not installed on the voice laptop", reason)
+        self.assertIn("servers/.venv/bin/python -m pip install kokoro==0.9.4", reason)
+        self.assertEqual(asked, [])
+
+    def test_no_language_pack_gives_the_command_that_installs_it(self):
+        reason, asked = self.check(pack=False)
+        self.assertIn("servers/.venv/bin/python -m spacy download en_core_web_sm", reason)
+        self.assertEqual(asked, [])
+
+    def test_an_espeak_that_does_not_load_is_reported_with_its_error(self):
+        reason, asked = self.check(espeak_error=OSError("libespeak-ng.dylib not found"))
+        self.assertIn("OSError: libespeak-ng.dylib not found", reason)
+        self.assertIn("skip words", reason)
+        self.assertIn("pip install --force-reinstall espeakng-loader", reason)
+        self.assertEqual(asked, [False])
 
 
 class Loading(unittest.TestCase):

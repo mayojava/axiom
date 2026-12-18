@@ -5,3 +5,7 @@ uvicorn[standard]
 python-multipart
 torch
 transformers[torch,audio] @ git+https://github.com/huggingface/transformers
+# Axiom's voice (Kokoro). Without it the server still transcribes; Axiom does not talk back.
+# It also needs spaCy's small English pack, installed once with:
+#   python -m spacy download en_core_web_sm
+kokoro==0.9.4
