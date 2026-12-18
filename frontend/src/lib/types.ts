@@ -37,7 +37,10 @@ export type SessionSummary = { id: string; title: string; updated: number; turns
 export type SessionDetail = { id: string; title: string; updated: number; turns: Turn[] }
 
 // model: the name a model server reports for what it's running (image and voice servers)
-export type ServerStatus = { up: boolean; ms: number | null; detail: string; model?: string | null }
+/** Whether the voice server can talk back, as its /health says. Only the voice server has one. */
+export type SpeechStatus = { ready: boolean; model?: string; voice?: string; detail?: string }
+
+export type ServerStatus = { up: boolean; ms: number | null; detail: string; model?: string | null; speech?: SpeechStatus }
 export type Health = {
   status: 'ok' | 'degraded' | 'down'
   servers: { qwen: ServerStatus; image: ServerStatus; voice: ServerStatus }

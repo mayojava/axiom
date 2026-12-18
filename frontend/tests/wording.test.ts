@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { listeningDetail, listeningPlaceholder, voiceHint, voiceLabel } from '../src/lib/voice/wording'
+import { REPLIES_NAME, listeningDetail, listeningPlaceholder, repliesTitle, voiceHint, voiceLabel } from '../src/lib/voice/wording'
 
 test('the voice button reads Voice, then Stop with the time, then Transcribing', () => {
   assert.equal(voiceLabel('idle', 0, null), 'Voice')
@@ -34,4 +34,38 @@ test('the line under Listening says the same, and counts down', () => {
   assert.equal(listeningDetail(true, 2), 'Sending in 2… speak to keep going.')
   assert.equal(listeningDetail(true, 1), 'Sending in 1… speak to keep going.')
   assert.equal(listeningDetail(false, null), 'Click Stop when you’re done.')
+})
+
+// ---------- talk back ----------
+
+test('the voice button reads Interrupt while Axiom speaks', () => {
+  assert.equal(voiceLabel('idle', 0, null, true), 'Interrupt')
+  assert.equal(voiceLabel('idle', 0, null, false), 'Voice')
+  assert.equal(voiceLabel('recording', 7, null, true), 'Stop · 0:07')
+  assert.equal(voiceLabel('transcribing', 0, null, true), 'Transcribing…')
+})
+
+test('the speaker button has one name, whatever its state', () => {
+  assert.equal(REPLIES_NAME, 'Voice replies')
+})
+
+test('the speaker button says which voice answers', () => {
+  assert.equal(repliesTitle(true, { kind: 'kokoro', name: 'af_heart' }), 'Axiom answers aloud when you speak, with Kokoro (af_heart). Click to turn voice replies off.')
+  assert.equal(
+    repliesTitle(true, { kind: 'system', name: 'Samantha', voiceURI: 'uri', reason: 'Loading Kokoro…' }),
+    'Axiom answers aloud when you speak, with this Mac’s own voice (Samantha). Kokoro isn’t available: Loading Kokoro… Click to turn voice replies off.',
+  )
+})
+
+test('the speaker button says why there is no voice', () => {
+  assert.equal(
+    repliesTitle(true, { kind: 'none', reason: 'The voice server is offline.' }),
+    'Voice replies are on, but there is no voice to answer with. The voice server is offline.',
+  )
+})
+
+test('switched off, the speaker button says how to turn it on', () => {
+  for (const choice of [{ kind: 'kokoro', name: 'af_heart' }, { kind: 'none', reason: 'The voice server is offline.' }] as const) {
+    assert.equal(repliesTitle(false, choice), 'Voice replies are off. Click to hear answers to what you say.')
+  }
 })
