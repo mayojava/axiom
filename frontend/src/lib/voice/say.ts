@@ -3,10 +3,11 @@
 //
 // The whole answer is always on screen. Only its first paragraph of ordinary prose is said: at
 // most three sentences and 400 characters, without markdown, and without the signs a voice would
-// read out by name. Code, tables, lists, headings, quotes, images and rich blocks are for the
-// eye, and are passed over.
+// read out by name (see ./signs). Code, tables, lists, headings, quotes, images and rich blocks
+// are for the eye, and are passed over.
 
 import type { AgentEvent } from '../types'
+import { inWords } from './signs'
 
 /** Said when the answer has no prose to say. */
 export const NOTHING_TO_SAY = 'The answer is on screen.'
@@ -54,10 +55,11 @@ export function sentences(text: string): string[] {
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/
-// A line of equals signs. Right under text, it makes that text a heading. A line of dashes does
-// the same on screen, but it is left alone here: far more often it is a rule drawn under the
-// answer, and the answer must still be said.
-const UNDERLINE = /^ {0,3}=+\s*$/
+// A line of equals signs or of dashes. Right under text, it makes that text a heading.
+const UNDERLINE = /^ {0,3}(?:=+|-+)\s*$/
+// How a finished sentence ends, with the marks that may close it. Dashes under one are a rule
+// drawn under the answer, and the answer must still be said. (On screen that is a heading too.)
+const FINISHED = /[.!]["'”’)\]*_`]*$/
 
 // Blocks that run on until a blank line: once one starts, nothing is prose until the next gap.
 const RUNS_ON = [
@@ -102,7 +104,8 @@ function paragraphs(markdown: string): string[] {
       close()
       runsOn = false
     } else if (UNDERLINE.test(line)) {
-      current = [] // the text above is a heading, and is passed over like any other
+      if (line.includes('-') && FINISHED.test(current[current.length - 1] ?? '')) close()
+      else current = [] // the text above is a heading, and is passed over like any other
     } else if (RUNS_ON.some((shape) => shape.test(line)) || (line.includes('|') && TABLE_RULE.test(lines[index + 1] ?? ''))) {
       close()
       runsOn = true
@@ -148,45 +151,6 @@ function plain(markdown: string): string {
   return tidy(text)
 }
 
-// ---------- signs, in words ----------
-
-// A voice reads out a sign it has no word for by its name: "twelve asterisk twelve", "tilde five
-// hours", "go right arrow next", "sure, smiling face with smiling eyes". (That is how Kokoro
-// 0.9.4 reads them.) A sign with a plain meaning is given that word, and the rest are left out.
-
-// What the letter after an amount stands for: "₦2.5m", "₦500k".
-const SIZES: Record<string, string> = { k: 'thousand', m: 'million', b: 'billion', bn: 'billion', tn: 'trillion', trn: 'trillion' }
-// Pictures: emoji, the signs that can be drawn as one (™, ©), flags, and shapes such as ● and ▶,
-// with the hidden marks that join, tint and spell emoji. Other signs are not touched: a voice
-// has a word for many of them ("°", "%", "§").
-const PICTURES = /[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u25A0-\u25FF\u200D\uFE0E\uFE0F\u20E3\u{E0020}-\u{E007F}]/gu
-
-/**
- * Plain text with its signs in words: "times", "to", "about" and "naira" where that is what a
- * sign means, and nothing where it means nothing.
- */
-function inWords(text: string): string {
-  const said = text
-    .replace(/\\/g, ' ') // a backslash that is left, as in "C:\Users"
-    // A star between two things, one of them a number, spaced the same on both sides: "2 * 3", "2*x".
-    .replace(/([\p{L}\p{N}%)\]])( ?)\*\2(?=([\p{L}\p{N}(\[$£€₦]))/gu, (found: string, before: string, _gap: string, after: string) =>
-      /\d/.test(before + after) ? `${before} times ` : found,
-    )
-    .replace(/\*/g, ' ') // any other star
-    .replace(/([\d%])\s?~\s?(?=[\d$£€₦])/g, '$1 to ') // from one figure to the next: "5~10", "$5 ~ $10"
-    .replace(/(^|[\s(])~\s*(?=[\d$£€₦])/g, '$1about ') // "~5", "~$5"
-    .replace(/\b(about) about\b/gi, '$1') // "about ~5" had said so already
-    .replace(/~/g, ' ') // any other tilde
-    .replace(/([\p{L}\p{N}%)\]"'”’])\s*[→➡]\uFE0F?\s*(?=[\p{L}\p{N}(\["'“‘$£€₦])/gu, '$1 to ') // an arrow from one thing to the next
-    .replace(/[\u2190-\u21FF]/g, ' ') // any other arrow
-    .replace(/₦\s?(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s?(k|m|bn?|tr?n|thousand|million|billion|trillion)\b)?/gi, (_found: string, amount: string, size?: string) =>
-      `${amount}${size ? ` ${SIZES[size.toLowerCase()] ?? size.toLowerCase()}` : ''} naira`,
-    )
-    .replace(/₦/g, ' naira ') // the sign by itself
-    .replace(PICTURES, ' ')
-  return tidy(said)
-}
-
 // ---------- what is said ----------
 
 /** The first sentences of a paragraph that fit, or '' when it has nothing to say. */
@@ -213,7 +177,7 @@ function opening(text: string): string {
  */
 export function openingToSay(markdown: string): string {
   for (const paragraph of paragraphs(markdown)) {
-    const said = opening(inWords(plain(paragraph)))
+    const said = opening(tidy(inWords(plain(paragraph))))
     if (said) return said
   }
   return NOTHING_TO_SAY
