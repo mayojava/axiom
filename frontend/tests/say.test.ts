@@ -129,6 +129,16 @@ test('an unclosed code block hides the rest of the answer', () => {
   assert.equal(openingToSay('```\nconst a = 1\n\nNot prose, still code.'), NOTHING_TO_SAY)
 })
 
+test('a heading underlined with equals signs is skipped, like any heading', () => {
+  assert.equal(openingToSay('Weather today\n=============\n\nIt is warm.'), 'It is warm.')
+  assert.equal(openingToSay('The weather\nin Lagos today\n===\nIt is warm.'), 'It is warm.', 'a heading on two lines, and prose right under it')
+  assert.equal(openingToSay('Weather today\n==='), NOTHING_TO_SAY)
+})
+
+test('text over a line of dashes is still said: it is an answer with a rule under it far more often than a heading', () => {
+  assert.equal(openingToSay('It is 29 degrees in Lagos.\n---\nThe week ahead is on screen.'), 'It is 29 degrees in Lagos.')
+})
+
 test('markdown is stripped from what is said', () => {
   assert.equal(openingToSay('It is **bold**, *slanted*, __strong__, _soft_ and ~~gone~~.'), 'It is bold, slanted, strong, soft and gone.')
   assert.equal(openingToSay('Run `npm test` and read <b>the</b> output<br/>.'), 'Run npm test and read the output.')
@@ -139,8 +149,8 @@ test('markdown is stripped from what is said', () => {
   assert.equal(openingToSay('Here it is ![a chart](chart.png) at last.'), 'Here it is at last.')
 })
 
-test('stars and underscores that are not marks are left alone', () => {
-  assert.equal(openingToSay('Set max_tokens and top_p, then 3 * 4 * 5 is 60.'), 'Set max_tokens and top_p, then 3 * 4 * 5 is 60.')
+test('underscores inside a name are not marks', () => {
+  assert.equal(openingToSay('Set max_tokens and top_p first.'), 'Set max_tokens and top_p first.')
 })
 
 test('a paragraph written on several lines is read as one', () => {
@@ -179,6 +189,91 @@ test('with nothing to say, the fixed line is said', () => {
 
 test('a paragraph with nothing to say is passed over for the next one', () => {
   assert.equal(openingToSay('https://example.com/a-link\n\nIt is raining.'), 'It is raining.')
+})
+
+// ---------- signs the voice would read out ----------
+//
+// Kokoro reads a sign it has no word for by its name: "twelve asterisk twelve", "tilde five
+// hours", "go right arrow next", "sure, smiling face with smiling eyes". None of that is said.
+
+test('a star between two things, one of them a number, is said as "times"', () => {
+  assert.equal(openingToSay('12 * 12 = 144.'), '12 times 12 = 144.')
+  assert.equal(openingToSay('Set max_tokens and top_p, then 3 * 4 * 5 is 60.'), 'Set max_tokens and top_p, then 3 times 4 times 5 is 60.')
+  assert.equal(openingToSay('2*3 is 6, and 50% * 2 is 100%.'), '2 times 3 is 6, and 50% times 2 is 100%.')
+  assert.equal(openingToSay('It is 2 * (3 + 4), or 5 * x.'), 'It is 2 times (3 + 4), or 5 times x.')
+  assert.equal(openingToSay('(3 + 4) * 2 is 14, and 5 * $3 is $15.'), '(3 + 4) times 2 is 14, and 5 times $3 is $15.')
+})
+
+test('two stars between numbers are a power, not bold marks', () => {
+  assert.equal(openingToSay('2**10 is 1024.'), '2 to the power of 10 is 1024.')
+  assert.equal(openingToSay('2 ** 10 is 1024.'), '2 to the power of 10 is 1024.')
+  assert.equal(openingToSay('It grew **5** 10 years running.'), 'It grew 5 10 years running.', 'the end of a bold number is not a power')
+})
+
+test('any other star is left out', () => {
+  assert.equal(openingToSay('It costs $5* a month.'), 'It costs $5 a month.', 'a star after a number that marks a note is not "times"')
+  assert.equal(openingToSay('See the note* below.'), 'See the note below.')
+  assert.equal(openingToSay('Rated ***** by all.'), 'Rated by all.')
+  assert.equal(openingToSay('Options: * one * two.'), 'Options: one two.')
+  assert.equal(openingToSay('The area is a*b.'), 'The area is a b.')
+  assert.equal(openingToSay('Pass *args and **kwargs on.'), 'Pass args and kwargs on.')
+})
+
+test('a backslash is never said', () => {
+  assert.equal(openingToSay('Use \\*args here.'), 'Use args here.')
+  assert.equal(openingToSay('A \\_literal\\_ underscore.'), 'A literal underscore.')
+  assert.equal(openingToSay('It is 2 \\* 3, and \\#1 today.'), 'It is 2 times 3, and #1 today.')
+  assert.equal(openingToSay('Open C:\\Users\\me, or `D:\\temp`, now.'), 'Open C: Users me, or D: temp, now.')
+})
+
+test('a tilde between two numbers or amounts is said as "to"', () => {
+  assert.equal(openingToSay('It takes 5~10 minutes.'), 'It takes 5 to 10 minutes.')
+  assert.equal(openingToSay('It costs $5 ~ $10, or 5%~10% more, or ₦500~₦900.'), 'It costs $5 to $10, or 5% to 10% more, or 500 naira to 900 naira.')
+  assert.equal(openingToSay('It takes 5 hours, ~10 with stops.'), 'It takes 5 hours, about 10 with stops.', 'a tilde after a comma starts a new figure')
+})
+
+test('a tilde before a number or an amount is said as "about", and any other is left out', () => {
+  assert.equal(openingToSay('It takes ~5 hours.'), 'It takes about 5 hours.')
+  assert.equal(openingToSay('It costs ~$5 a day (~ 150 a month), or ~₦7,500.'), 'It costs about $5 a day (about 150 a month), or about 7,500 naira.')
+  assert.equal(openingToSay('~5 hours, at most.'), 'about 5 hours, at most.')
+  assert.equal(openingToSay('About ~5 hours.'), 'About 5 hours.', '"about" is not said twice')
+  assert.equal(openingToSay('Open ~/notes, where A ~ B, x~y and v~2.'), 'Open /notes, where A B, x y and v 2.')
+})
+
+test('an arrow between two things is said as "to", and any other is left out', () => {
+  assert.equal(openingToSay('Go → next.'), 'Go to next.')
+  assert.equal(openingToSay('Lagos→Abuja takes an hour.'), 'Lagos to Abuja takes an hour.')
+  assert.equal(openingToSay('Open Settings ➡️ Privacy, then it went 5% → 7%.'), 'Open Settings to Privacy, then it went 5% to 7%.')
+  assert.equal(openingToSay('Switch "Auto" → "Manual", and it rose from $5 → $7.'), 'Switch "Auto" to "Manual", and it rose from $5 to $7.')
+  assert.equal(openingToSay('→ Next is the price, see below →.'), 'Next is the price, see below.')
+  assert.equal(openingToSay('It is done. → Next is the price.'), 'It is done. Next is the price.', 'an arrow that opens a sentence points, and joins nothing')
+  assert.equal(openingToSay('Prices ↑ and costs ↓, so A ↔ B and C ← D.'), 'Prices and costs, so A B and C D.')
+})
+
+test('an amount in naira is said as the number, then "naira"', () => {
+  assert.equal(openingToSay('It costs ₦5,000.'), 'It costs 5,000 naira.')
+  assert.equal(openingToSay('It costs ₦1,500.50, or ₦ 900 a litre.'), 'It costs 1,500.50 naira, or 900 naira a litre.')
+  assert.equal(openingToSay('The budget is ₦5 million, up from ₦4,500,000.'), 'The budget is 5 million naira, up from 4,500,000 naira.')
+  assert.equal(openingToSay('It sold for ₦2.5m, then ₦500k, then ₦1.2bn.'), 'It sold for 2.5 million naira, then 500 thousand naira, then 1.2 billion naira.')
+  assert.equal(openingToSay('The budget is ₦28.7trn, with ₦2b for roads.'), 'The budget is 28.7 trillion naira, with 2 billion naira for roads.')
+  assert.equal(openingToSay('Add ₦5 more, about ~₦20.'), 'Add 5 naira more, about 20 naira.', 'the word after an amount is not taken for "million"')
+  assert.equal(openingToSay('The ₦ fell.'), 'The naira fell.')
+})
+
+test('emoji and other picture signs are left out', () => {
+  assert.equal(openingToSay('Sure! 😊 It works.'), 'Sure! It works.')
+  assert.equal(openingToSay('✅ Done, and it failed ❌ twice.'), 'Done, and it failed twice.')
+  assert.equal(openingToSay('Nigeria 🇳🇬 won 2-1 🎉.'), 'Nigeria won 2-1.')
+  assert.equal(openingToSay('Well done 👍🏽 team 👨‍👩‍👧 today, press 1️⃣ now.'), 'Well done team today, press 1 now.', 'a skin tone, a joined family and a keycap')
+  const england = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}'
+  assert.equal(openingToSay(`England ${england} won.`), 'England won.', 'a flag spelled with hidden letters')
+  assert.equal(openingToSay('Kokoro™ is here ● now ▶ © 2026.'), 'Kokoro is here now 2026.')
+  assert.equal(openingToSay('It is done ✔\uFE0E now.'), 'It is done now.', 'a tick drawn as text, with the hidden mark that says so')
+})
+
+test('a sign that is not a picture is kept', () => {
+  assert.equal(openingToSay('It is 29°C today.'), 'It is 29°C today.', 'the voice has a word for the degree sign')
+  assert.equal(openingToSay('Take exit Ⓐ, item № 7.'), 'Take exit Ⓐ, item № 7.')
 })
 
 // ---------- which of a turn's events are said ----------

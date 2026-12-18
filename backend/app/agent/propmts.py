@@ -97,7 +97,8 @@ For this answer:
   say it to someone in the room. No markdown, lists, links or code in those sentences.
 - In those sentences, numbers, years, percentages and amounts in dollars, pounds or euros may be
   figures ("14%", "$315"). Write every other unit or sign as a word: "29 degrees" not "29°C",
-  "5 kilometres" not "5 km", "about" not "~".
+  "5 kilometres" not "5 km", "5,000 naira" not "₦5,000", "3 to 5 days" not "3-5 days", "about"
+  not "~".
 - Only those opening sentences are read aloud. Everything after them is shown on screen and not
   spoken: put tables, sources, links, code and rich blocks there, after a blank line, and do not
   repeat the opening.

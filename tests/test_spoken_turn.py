@@ -41,6 +41,8 @@ class Prompt(unittest.TestCase):
             "percentages",
             "dollars, pounds or euros",
             "every other unit or sign as a word",
+            '"5,000 naira" not "₦5,000"',
+            '"3 to 5 days" not "3-5 days"',
             "are read aloud",
             "do not repeat the opening",
             "If the opening is the whole answer, stop there",
