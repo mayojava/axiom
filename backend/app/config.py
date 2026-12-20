@@ -27,6 +27,11 @@ SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
 MEMORY_FILE = SESSIONS_DIR.parent / 'memory.json'
 MAX_MEMORIES = 100      # oldest facts drop off past this, so the prompt stays small
 
+# --- pictures the user attaches to a message (app/pictures.py) ---
+UPLOADS_DIR = "uploads"   # a folder inside the workspace, so the agent's tools can use them too
+MAX_PICTURES = 4          # in one message
+MAX_PICTURE_MB = 20       # each; the model server's own limit is 50 MB
+
 # --- agent limits ---
 MAX_STEPS = 20          # tool rounds per user message
 MAX_RESULT_CHARS = 8000  # longest tool result sent back to the model

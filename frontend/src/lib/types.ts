@@ -29,6 +29,8 @@ export type ServerMessage = AgentEvent | SessionEvent
 
 export type Turn = {
   user: string
+  /** The pictures attached to the message, by their names in the workspace. Absent when there are none. */
+  pictures?: string[]
   events: AgentEvent[]
   started?: number
 }
@@ -40,7 +42,11 @@ export type SessionDetail = { id: string; title: string; updated: number; turns:
 /** Whether the voice server can talk back, as its /health says. Only the voice server has one. */
 export type SpeechStatus = { ready: boolean; model?: string; voice?: string; detail?: string }
 
-export type ServerStatus = { up: boolean; ms: number | null; detail: string; model?: string | null; speech?: SpeechStatus }
+/**
+ * pictures: whether the chat model takes pictures, as the model server says: true, false (text
+ * only), or null when it doesn't say. Only the chat model has one, and only while it is up.
+ */
+export type ServerStatus = { up: boolean; ms: number | null; detail: string; model?: string | null; speech?: SpeechStatus; pictures?: boolean | null }
 export type Health = {
   status: 'ok' | 'degraded' | 'down'
   servers: { qwen: ServerStatus; image: ServerStatus; voice: ServerStatus }

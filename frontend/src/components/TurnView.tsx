@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { fileUrl } from '../lib/api'
 import { pageReads } from '../lib/citations'
 import type { Presence } from '../lib/core/presence'
 import { duration } from '../lib/format'
@@ -39,7 +40,7 @@ export function TurnView({ turn, running, presence, coreInLine = true, onLineSee
 
   return (
     <div className="space-y-7">
-      <UserMessage text={turn.user} />
+      <UserMessage text={turn.user} pictures={turn.pictures} onPreview={onPreview} />
 
       <div>
         <div className="assistant-heading">
@@ -97,12 +98,32 @@ export function TurnView({ turn, running, presence, coreInLine = true, onLineSee
 
 const ignore = () => {}
 
-function UserMessage({ text }: { text: string }) {
+/** What you sent: the pictures that went with it, then its words. Either may be missing, never both. */
+function UserMessage({ text, pictures = [], onPreview }: { text: string; pictures?: string[]; onPreview: (file: string) => void }) {
   return (
     <div className="user-message">
       <div className="user-message-label"><Icon name="user" /><span>You</span></div>
-      <div className="user-message-body">{text}</div>
+      {pictures.length > 0 && (
+        <ul className="user-pictures" aria-label="Pictures sent with this message">
+          {pictures.map((file, index) => (
+            <li key={`${index} ${file}`}><UserPicture file={file} number={index + 1} onPreview={onPreview} /></li>
+          ))}
+        </ul>
+      )}
+      {text && <div className="user-message-body">{text}</div>}
     </div>
+  )
+}
+
+/** One picture of a message: a thumbnail that opens it in the panel, or a line saying it is gone. */
+function UserPicture({ file, number, onPreview }: { file: string; number: number; onPreview: (file: string) => void }) {
+  // A picture can be deleted from the workspace after it was sent. The conversation still names it.
+  const [gone, setGone] = useState(false)
+  if (gone) return <span className="user-picture is-gone" title={file}>Picture {number} is no longer in the workspace</span>
+  return (
+    <button type="button" className="user-picture" onClick={() => onPreview(file)} aria-label={`Open picture ${number}, ${file}`} title={file}>
+      <img src={fileUrl(file)} alt={`Picture ${number} sent with this message`} loading="lazy" onError={() => setGone(true)} />
+    </button>
   )
 }
 

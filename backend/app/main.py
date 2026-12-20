@@ -6,11 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app import memory, sessions, voice
+from app import memory, pictures, sessions, voice
 from app.agent import events
 from app.approvals import Approvals
-from app.config import APPROVAL_TIMEOUT, FRONTEND_URL, VOICE_MAX_MB, WORKSPACE
-from app.health import check_all
+from app.config import APPROVAL_TIMEOUT, FRONTEND_URL, MAX_PICTURE_MB, MODEL, VOICE_MAX_MB, WORKSPACE
+from app.health import check_all, model_sees_pictures
 from app.streaming import stream_agent
 from app.tools.files import safe_path
 
@@ -97,6 +97,23 @@ async def speak(request: SpeakRequest):
     return Response(audio, media_type="audio/wav")
 
 
+# ---------- pictures ----------
+
+@app.post('/uploads')
+async def upload(file: UploadFile = File(...)):
+    """A picture attached to a message → saved in the workspace (uploads/…).
+
+    Returns its name there, which the chat message then gives in "pictures". The page shows it
+    again through /files, like any workspace file.
+    """
+    limit = MAX_PICTURE_MB * 1024 * 1024
+    data = await file.read(limit + 1)     # one byte past the limit is enough to know it is too big
+    try:
+        return {"file": pictures.save(file.filename or "", data)}
+    except pictures.PictureError as error:
+        raise HTTPException(error.status, str(error))
+
+
 # ---------- memory ----------
 
 @app.get('/memory')
@@ -149,6 +166,8 @@ async def chat(ws: WebSocket):
                    {"type": "approval", "id": "<call id>", "approved": true|false}
     A message may add "spoken": true: it was said aloud and the start of its answer will be
     read aloud, so that one turn is asked to open with a few plain sentences.
+    A message may add "pictures": ["uploads/…", …]: pictures saved through /uploads, for the
+    model to look at. With pictures, "text" may be empty.
     Server sends:  {"type": "session", ...} once per turn, then every agent event.
 
     A reader task receives EVERYTHING the browser sends, even mid-turn: approvals go
@@ -175,11 +194,16 @@ async def chat(ws: WebSocket):
     reader_task = asyncio.create_task(reader())
     try:
         while (msg := await inbox.get()) is not None:
-            if msg.get("type") != "message" or not str(msg.get("text", "")).strip():
+            text = str(msg.get("text") or "").strip()
+            if msg.get("type") != "message" or not (text or msg.get("pictures")):
                 await ws.send_json(events.error("Send {type: 'message', text: '...'}"))
                 continue
+            try:
+                attached = pictures.check(msg.get("pictures"))
+            except pictures.PictureError as error:
+                await ws.send_json(events.error(str(error)))
+                continue
 
-            text = msg["text"].strip()
             session = None
             if msg.get("session_id"):
                 try:
@@ -188,25 +212,43 @@ async def chat(ws: WebSocket):
                     session = None
             session = session or sessions.create()
 
+            # No await between loading the session and the mark below, or two messages for one
+            # conversation could both pass this check, and the later save would undo the earlier.
             if session["id"] in busy_sessions:
                 await ws.send_json(events.error("This session is still working on the last message."))
                 continue
 
             busy_sessions.add(session["id"])
             try:
-                turn = sessions.start_turn(session, text, spoken=msg.get("spoken") is True)
-                sessions.save(session)
-                await ws.send_json({"type": "session", "id": session["id"],
-                                    "title": session["title"]})
+                # Pictures, new or from earlier in the conversation: ask the model server whether
+                # the model takes them. It has to be asked, because a text-only model is handed
+                # the words alone and no error is raised. Only a clear no counts; a server that
+                # doesn't say, or can't be reached, leaves pictures on. A conversation without
+                # pictures never asks.
+                sees = True
+                if attached or pictures.any_in(session["messages"]):
+                    sees = await model_sees_pictures() is not False
+                if attached and not sees:
+                    await ws.send_json(events.error(
+                        f"{MODEL} can't take pictures, so this message was not sent. "
+                        "Send it again without them, or load a model that can see them."))
+                    continue          # nothing was started, so nothing is saved
 
-                # aclosing() guarantees the stream's cleanup runs (stopping the agent thread)
-                # even if sending fails because the browser closed mid-answer.
-                async with aclosing(stream_agent(session["messages"], approvals.wait)) as stream:
-                    async for ev in stream:
-                        turn["events"].append(ev)
-                        await ws.send_json(ev)
+                turn = sessions.start_turn(session, text, spoken=msg.get("spoken") is True, pictures=attached)
+                try:
+                    sessions.save(session)
+                    await ws.send_json({"type": "session", "id": session["id"],
+                                        "title": session["title"]})
+
+                    # aclosing() guarantees the stream's cleanup runs (stopping the agent thread)
+                    # even if sending fails because the browser closed mid-answer.
+                    async with aclosing(stream_agent(session["messages"], approvals.wait, sees)) as stream:
+                        async for ev in stream:
+                            turn["events"].append(ev)
+                            await ws.send_json(ev)
+                finally:
+                    sessions.save(session)       # keep whatever happened, even on disconnect
             finally:
-                sessions.save(session)           # keep whatever happened, even on disconnect
                 busy_sessions.discard(session["id"])
     except (WebSocketDisconnect, RuntimeError):
         pass

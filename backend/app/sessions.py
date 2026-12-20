@@ -45,12 +45,23 @@ def save(session):
     _path(session["id"]).write_text(json.dumps(session))
 
 
-def start_turn(session, text, spoken=False):
+def _title(text, pictures):
+    """A conversation is named for its first message: its words, or its pictures if it has none."""
+    if text:
+        return text[:TITLE_CHARS] + ("…" if len(text) > TITLE_CHARS else "")
+    return "Picture" if len(pictures) == 1 else f"{len(pictures)} pictures"
+
+
+def start_turn(session, text, spoken=False, pictures=()):
     """Add a user message to the model history and open a new UI turn.
 
     spoken: the message was said aloud and the start of the answer will be read aloud. Only the
     prompt for this turn changes; nothing about it is kept in the session.
+    pictures: the names, in the workspace, of the pictures attached to the message. Only the
+    names are kept (app/pictures.py puts the files in when the model is called), and a message
+    without pictures is saved exactly as it always was.
     """
+    pictures = list(pictures or ())
     # Existing chats need current dates and tool instructions after an app update.
     prompt = {"role": "system", "content": system_prompt(spoken=spoken)}
     if session["messages"] and session["messages"][0].get("role") == "system":
@@ -58,9 +69,13 @@ def start_turn(session, text, spoken=False):
     else:
         session["messages"].insert(0, prompt)
     if not session["turns"]:
-        session["title"] = text[:TITLE_CHARS] + ("…" if len(text) > TITLE_CHARS else "")
-    session["messages"].append({"role": "user", "content": text})
+        session["title"] = _title(text, pictures)
+    message = {"role": "user", "content": text}
     turn = {"user": text, "events": [], "started": time.time()}
+    if pictures:
+        message["pictures"] = list(pictures)
+        turn["pictures"] = list(pictures)
+    session["messages"].append(message)
     session["turns"].append(turn)
     return turn
 

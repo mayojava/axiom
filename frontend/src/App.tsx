@@ -9,6 +9,7 @@ import { RightPanel, type PanelTab } from './components/RightPanel'
 import { Sidebar } from './components/Sidebar'
 import { TurnView } from './components/TurnView'
 import { useAgent } from './hooks/useAgent'
+import { usePictures } from './hooks/usePictures'
 import { usePoll } from './hooks/usePoll'
 import { useRecorder } from './hooks/useRecorder'
 import { useSpeaker } from './hooks/useSpeaker'
@@ -16,6 +17,7 @@ import { api } from './lib/api'
 import { corePlace, describePresence, hasPendingApproval, impulseOf, newsSince, NOTHING_SEEN } from './lib/core/presence'
 import { coreSignal, kick, strike } from './lib/core/signal'
 import { moveWith } from './lib/core/transition'
+import { oneAtATime, picturesAllowed, savePictures } from './lib/pictures'
 import { replyAloud } from './lib/voice/say'
 import type { DoneEvent } from './lib/types'
 
@@ -62,11 +64,24 @@ export default function App() {
     onError: setVoiceError,
   })
 
+  // ---------- pictures: attached in the message box, saved in the workspace when the message goes ----------
+  const attached = usePictures()
+  const [sending, setSending] = useState(false) // a message's pictures are on their way to the workspace
+  const uploads = useRef(oneAtATime())
+  // Off only when the model server says the model is text only (lib/pictures.ts).
+  const seeing = picturesAllowed(health.error ? undefined : health.data?.servers.qwen)
+  const { current: waitingPictures, saved: pictureSaved, remove: takeOut, setProblem: setPictureProblem } = attached
+  const addPictures = (files: File[]) => {
+    if (seeing.allowed) attached.add(files)
+    else setPictureProblem(seeing.reason)
+  }
+
   // ---------- sending ----------
   // A message goes a moment after it is asked for: the browser runs a view transition's update a
-  // frame later, and a transcription takes seconds. So the code that sends reads the latest state
-  // from here, not the state it was created with, or two quick presses of Enter would send twice.
-  const latest = useRef({ draft, send: agent.send, canSend: false, answersAloud: false, stopSpeaking: () => {} })
+  // frame later, a transcription takes seconds, and pictures are uploaded first. So the code that
+  // sends reads the latest state from here, not the state it was created with, or two quick
+  // presses of Enter would send twice.
+  const latest = useRef({ draft, send: agent.send, canSend: false, answersAloud: false, stopSpeaking: () => {}, noPictures: seeing.reason })
   latest.current = {
     draft,
     send: agent.send,
@@ -74,41 +89,85 @@ export default function App() {
     // A spoken message is answered aloud while voice replies are on and there is a voice to answer with.
     answersAloud: speaker.replies && speaker.choice.kind !== 'none',
     stopSpeaking: speaker.stop,
+    noPictures: seeing.reason, // why the model can't take pictures; null while it can
   }
   const spokenTurn = useRef(false) // the turn on screen was sent as a spoken message, to be answered aloud
 
   /**
    * Sends the message box, or `words` when given, and moves the core to the new turn as it appears.
+   * Pictures waiting in the box go with it: they are saved in the workspace first, and stay in
+   * the box until the message has gone.
    * `spoken` words that can't be sent right now go into the box instead of being lost.
    * A message that is sent ends whatever Axiom was saying.
    */
   const send = useCallback((words?: string, spoken = false) => {
-    const deliver = () => {
+    /** Hands the message to the agent. `names` are its pictures in the workspace, `ids` the same pictures in the box. */
+    const deliver = (names: string[], ids: number[]) => {
       const text = words ?? latest.current.draft
       const aloud = spoken && latest.current.answersAloud
       try {
-        const sent = latest.current.send(text, aloud)
+        // Nothing takes pictures out of the box while they are uploaded (the ✕ and New chat are
+        // held until it ends). Were one gone all the same, the message would not go without it.
+        const box = waitingPictures()
+        const sent = ids.every((id) => box.some((picture) => picture.id === id)) && latest.current.send(text, aloud, names)
         if (sent) {
           latest.current.stopSpeaking()
           spokenTurn.current = aloud
+          takeOut(...ids) // they are in the message now; and what was said about a picture is over
         }
         if (sent && !spoken) setDraft('')
         else if (!sent && spoken) setDraft((current) => (current ? `${current} ${text}` : text))
       } finally {
-        // In the same update as the send, so the status goes straight from Transcribing to Thinking.
+        // In the same update as the send, so the status goes straight from Transcribing to Thinking,
+        // and the Send button from Uploading to Working.
         if (spoken) setTranscribing(false)
+        if (ids.length > 0) uploaded()
       }
     }
-    // A message that can't go changes nothing on screen, so there is nothing to move.
-    if (!latest.current.canSend || !(words ?? latest.current.draft).trim()) return deliver()
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    moveWith(document, still, () => {
-      flushSync(deliver)
-      // Bring the new turn into view before the browser looks for where the core lands, so that
-      // it lands in the message area and never over the composer.
-      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'instant' })
-    })
-  }, [])
+    /** The pictures' upload is over, whether or not the message went: the next one may start. */
+    const uploaded = () => {
+      uploads.current.end()
+      setSending(false)
+    }
+    /** The same, with the core moving to the new turn. */
+    const go = (names: string[] = [], ids: number[] = []) => {
+      // A message that can't go changes nothing on screen, so there is nothing to move.
+      if (!latest.current.canSend || !((words ?? latest.current.draft).trim() || names.length > 0)) return deliver(names, ids)
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      moveWith(document, still, () => {
+        flushSync(() => deliver(names, ids))
+        // Bring the new turn into view before the browser looks for where the core lands, so that
+        // it lands in the message area and never over the composer.
+        scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'instant' })
+      })
+    }
+    /** A message that can't start: spoken words are kept in the box, and typed ones are there already. */
+    const hold = () => {
+      if (!spoken) return
+      const text = words ?? ''
+      setDraft((current) => (current ? `${current} ${text}` : text))
+      setTranscribing(false)
+    }
+
+    const waiting = waitingPictures()
+    if (waiting.length === 0) return go()
+    if (latest.current.noPictures) {
+      // The model stopped taking pictures after these were attached.
+      setPictureProblem(`${latest.current.noPictures} Remove the pictures to send this message.`)
+      return hold()
+    }
+    // One upload at a time: a second Enter while the pictures are on their way starts nothing.
+    if (!latest.current.canSend || !uploads.current.begin()) return hold()
+    setSending(true)
+    void savePictures(waiting, api.upload, pictureSaved).then(
+      (names) => go(names, waiting.map((picture) => picture.id)), // which ends the upload as the message goes
+      (error) => {
+        setPictureProblem(error instanceof Error ? error.message : 'The pictures couldn’t be uploaded.')
+        hold()
+        uploaded()
+      },
+    )
+  }, [waitingPictures, pictureSaved, takeOut, setPictureProblem])
   const typeDraft = useCallback((value: string) => {
     setDraft(value)
     kick(coreSignal, 0.1) // the core stirs as you type
@@ -136,6 +195,7 @@ export default function App() {
   micOpen.current = recorder.state !== 'idle'
   const toggleVoice = () => {
     setVoiceError(null)
+    setPictureProblem(null) // one sentence shows under the box: an old one must not hide what comes next
     if (recorder.state === 'recording') return recorder.stop()
     if (recorder.state !== 'idle' || transcribing) return
     speaker.prime() // inside the click: a browser lets sound start only from one
@@ -154,17 +214,22 @@ export default function App() {
     setDraft(`Edit ${file}: `)
     if (window.matchMedia('(max-width: 900px)').matches) setPanelOpen(false)
   }
+  // While a message's pictures are on their way, the conversation is held as it is while a turn
+  // runs: the message goes to whichever conversation is open when the upload ends, and that must
+  // be the one it was written in.
+  const cannotLeave = agent.busy || sending
   const newSession = () => {
-    if (agent.busy) return
+    if (cannotLeave) return
     speaker.stop()
     spokenTurn.current = false
     agent.newSession()
     setDraft('')
+    attached.clear()
     setSessionError(null)
     setHistoryOpen(false)
   }
   const openSession = async (id: string) => {
-    if (agent.busy) return
+    if (cannotLeave) return
     speaker.stop()
     spokenTurn.current = false
     setSessionError(null)
@@ -195,6 +260,21 @@ export default function App() {
     const words = replyAloud(news, spokenTurn.current, micOpen.current)
     if (words) void say(words)
   }, [agent.turns, agent.busy, say])
+  // A file dropped beside the message box would make the browser leave Axiom to show that file.
+  // The box takes its own drops first (Composer); everywhere else a dragged file is refused.
+  useEffect(() => {
+    const refuse = (event: DragEvent) => {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'none'
+    }
+    window.addEventListener('dragover', refuse)
+    window.addEventListener('drop', refuse)
+    return () => {
+      window.removeEventListener('dragover', refuse)
+      window.removeEventListener('drop', refuse)
+    }
+  }, [])
   // Esc serves the voice first: it stops Axiom speaking. Otherwise it closes the details panel.
   const { speaking, stop: stopSpeaking } = speaker
   useEffect(() => {
@@ -248,7 +328,7 @@ export default function App() {
       </button>
     </header>
     <div className={`app-body ${panelOpen ? 'with-panel' : ''}`}>
-      <Sidebar sessions={sessions.data ?? []} activeId={agent.sessionId} busy={agent.busy} open={historyOpen} error={sessionError ?? (sessions.error ? 'Couldn’t load your saved conversations. Please try again.' : null)} onToggle={() => setHistoryOpen((open) => !open)} onClose={() => setHistoryOpen(false)} onFiles={() => openPanel('workspace')} onSystem={() => openPanel('system')} onNew={newSession} onOpen={openSession} />
+      <Sidebar sessions={sessions.data ?? []} activeId={agent.sessionId} busy={cannotLeave} open={historyOpen} error={sessionError ?? (sessions.error ? 'Couldn’t load your saved conversations. Please try again.' : null)} onToggle={() => setHistoryOpen((open) => !open)} onClose={() => setHistoryOpen(false)} onFiles={() => openPanel('workspace')} onSystem={() => openPanel('system')} onNew={newSession} onOpen={openSession} />
       <main className="conversation pane" aria-label="Conversation">
         <header className="conversation-header">
           <div className="conversation-heading">
@@ -280,6 +360,14 @@ export default function App() {
           replies: speaker.replies,
           choice: speaker.choice,
           onReplies: () => speaker.setReplies(!speaker.replies),
+        }} pictures={{
+          held: attached.held,
+          allowed: seeing.allowed,
+          reason: seeing.reason,
+          problem: attached.problem,
+          sending,
+          onAdd: addPictures,
+          onRemove: attached.remove,
         }} />
         </div>
       </main>

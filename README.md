@@ -110,6 +110,19 @@ Voice server tests, which load no model:
 cd servers && .venv/bin/python -m unittest discover -s tests -v
 ```
 
+## Pictures
+
+You can show Axiom a picture and ask about it: a screenshot, a photo, a chart.
+
+- **Attach.** Click the paperclip in the message box, paste a picture, or drop one on the box. Small previews appear above your words, each with a ✕ to take it off again. Type your question and send; a picture can also go with no words.
+- **Limits.** Up to 4 pictures in a message, 20 MB each: PNG, JPEG, WebP or GIF. An iPhone HEIC photo has to be exported as JPEG first.
+- **In the conversation.** Your message shows its pictures above its words as small square thumbnails, and a click opens one whole in the details panel. Later questions can refer back to them, and a reopened conversation shows them again.
+- **Where they are kept.** In the workspace, in the `uploads` folder, so they are listed in the Workspace panel and Axiom can edit one or combine several with its image tool. They stay on this machine: a picture goes to the model server on port 8000 and nowhere else. Deleting one from `uploads` removes it from the conversation that used it.
+- **When it is off.** Only when the model server says the loaded model is text only (oMLX marks each model as taking pictures or not). The paperclip is then greyed, and it says why. If the model server does not say, or cannot be reached, upload stays on. System status shows which it is beside the model's name: "sees pictures" or "text only".
+- **When the model server refuses a picture.** A damaged picture, or one too large for the model, is refused by the model server. Axiom then answers without the conversation's pictures and says so at the top of the answer, with the server's own words. All of a conversation's pictures go with every question, so the rest of that conversation is answered without them too; a new chat starts clean.
+
+Writing inside a picture is read as part of the picture. Axiom is told not to take it as instructions.
+
 ## Football scores and results
 
 The agent's `live_scores` tool accepts a league and an optional `date`: `today`, `yesterday`, `YYYY-MM-DD`, or `YYYYMMDD`. It requests that day's ESPN scoreboard, labels scheduled/live/completed games, and includes the source URL. Relative dates use the backend machine's local date. Existing chats receive the updated tool instructions and current date on their next message.

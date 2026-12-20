@@ -40,6 +40,36 @@ export const api = {
     if (!res.ok) throw new Error(await reason(res, `Axiom couldn’t speak (HTTP ${res.status}).`))
     return res.arrayBuffer()
   },
+  /**
+   * Saves a picture in the workspace, through the backend. Returns its name there.
+   * It gives up after `limitMs`: while a message's pictures upload, the message box and the
+   * conversation are held, and an upload that is never answered would hold them for good.
+   */
+  upload: async (picture: File, limitMs = uploadLimit(picture.size)): Promise<string> => {
+    const form = new FormData()
+    form.append('file', picture, picture.name)
+    const request = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tooLong = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('The picture couldn’t be uploaded: the backend took too long to answer.'))
+        request.abort() // the request is dropped, not left running behind the page
+      }, limitMs)
+    })
+    const saved = async () => {
+      // A fetch that never reaches the backend fails with the browser's own words ("Failed to fetch").
+      const res = await fetch(`${API}/uploads`, { method: 'POST', body: form, signal: request.signal }).catch(() => {
+        throw new Error('The picture couldn’t be uploaded: the backend can’t be reached.')
+      })
+      if (!res.ok) throw new Error(await reason(res, `The picture couldn’t be uploaded (HTTP ${res.status}).`))
+      return ((await res.json()) as { file: string }).file
+    }
+    try {
+      return await Promise.race([saved(), tooLong])
+    } finally {
+      clearTimeout(timer)
+    }
+  },
   forget: async (id: string) => {
     const res = await fetch(`${API}/memory/${encodeURIComponent(id)}`, { method: 'DELETE' })
     if (!res.ok) throw new Error(`/memory/${id} → HTTP ${res.status}`)
@@ -47,12 +77,21 @@ export const api = {
 }
 
 /**
+ * How long one picture may take to reach the workspace, in milliseconds: half a minute, and a
+ * second more for every 64 KB. That is slower than any link Axiom is used over, so a real upload
+ * is never cut off, and a small picture does not hold the page for minutes when the backend is stuck.
+ */
+export const uploadLimit = (bytes: number) => 30_000 + Math.ceil(bytes / (64 * 1024)) * 1000
+
+/**
  * The message that starts a turn on the chat socket. `spoken` asks for an answer that opens with
  * sentences to read aloud; a typed message is sent without it, exactly as it always was.
+ * `pictures` are the names api.upload gave; a message without any says nothing of pictures.
  */
-export function chatMessage(text: string, sessionId: string | null, spoken: boolean) {
+export function chatMessage(text: string, sessionId: string | null, spoken: boolean, pictures: string[] = []) {
   const message = { type: 'message' as const, text: text.trim(), session_id: sessionId }
-  return spoken ? { ...message, spoken: true as const } : message
+  const marked = spoken ? { ...message, spoken: true as const } : message
+  return pictures.length > 0 ? { ...marked, pictures } : marked
 }
 
 /** URL for showing a workspace file (e.g. an <img src>). */

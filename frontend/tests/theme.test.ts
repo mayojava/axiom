@@ -244,3 +244,72 @@ test('the voice replies switch is the microphone chip’s twin: the same rules g
   const narrow = twins.find((rule) => rule.inside.includes('@media') && rule.declarations.width)
   assert.deepEqual([narrow?.declarations.width, narrow?.declarations.height], ['27px', '27px'])
 })
+
+// ---------- pictures in the message box and in a message ----------
+
+test('the paperclip is the loudspeaker’s twin too: the same rules size and colour it, here and on a narrow screen', () => {
+  const twins = rules(css).filter((rule) => rule.selector.includes('.attach-control') && rule.selector.includes('.voice-chip'))
+  const given = Object.assign({}, ...twins.filter((rule) => !rule.inside && !/:hover|\.off|svg/.test(rule.selector)).map((rule) => rule.declarations))
+  assert.deepEqual([given.width, given.height], ['30px', '30px'])
+  assert.ok(given.border && given.background && given.color, JSON.stringify(given))
+  const narrow = twins.find((rule) => rule.inside.includes('@media') && rule.declarations.width)
+  assert.deepEqual([narrow?.declarations.width, narrow?.declarations.height], ['27px', '27px'])
+})
+
+test('a paperclip that is off is greyed like the loudspeaker that is silent', () => {
+  const off = rules(css).find((rule) => rule.selector.includes('.attach-control.is-off') && rule.selector.includes('.replies-control.is-silent'))
+  assert.ok(off, 'one rule greys both')
+  assert.equal(off.declarations.color, 'var(--dim)')
+})
+
+test('pictures waiting in the message box sit in one row that scrolls sideways, so the box grows by one row and no more', () => {
+  const strip = ruleFor('.picture-strip').declarations
+  assert.equal(strip.display, 'flex')
+  assert.equal(strip['overflow-x'], 'auto')
+  assert.ok(!('flex-wrap' in strip), 'a second row would push the messages up')
+  const picture = ruleFor('.picture-strip img').declarations
+  assert.deepEqual([picture.width, picture.height], ['56px', '56px'])
+  assert.equal(ruleFor('.picture-strip li').declarations['flex-shrink'], '0')
+})
+
+test('the focus ring of a waiting picture’s ✕ stays inside the row, which cuts off whatever reaches past its edge', () => {
+  const ring = rules(css).find((rule) => rule.selector === ':focus-visible' && !rule.inside)?.declarations ?? {}
+  const own = ruleFor('.picture-strip button:focus-visible').declarations
+  const reach = parseFloat(own['outline-offset'] ?? ring['outline-offset']) + parseFloat((own.outline ?? ring.outline).match(/(-?[\d.]+)px/)![1])
+  // With the mouse's 20px ✕ and with a fingertip's 28px one: the room the row's padding leaves
+  // above and to the right of the ✕, which sits out on its picture's corner.
+  for (const inside of ['', ...new Set(rules(css).filter((rule) => rule.selector === '.picture-strip button' && rule.inside).map((rule) => rule.inside))]) {
+    const strip = rules(css).filter((rule) => rule.selector === '.picture-strip' && (rule.inside === '' || rule.inside === inside)).reduce((all, rule) => ({ ...all, ...rule.declarations }), {} as Record<string, string>)
+    const button = rules(css).filter((rule) => rule.selector === '.picture-strip button' && (rule.inside === '' || rule.inside === inside)).reduce((all, rule) => ({ ...all, ...rule.declarations }), {} as Record<string, string>)
+    const [top, right = top] = strip.padding.split(/\s+/).map(parseFloat)
+    assert.ok(reach <= top + parseFloat(button.top), `${inside || 'by default'}: the ring reaches ${reach}px above the ✕, the row leaves ${top + parseFloat(button.top)}px`)
+    assert.ok(reach <= right + parseFloat(button.right), `${inside || 'by default'}: the ring reaches ${reach}px right of the ✕, the row leaves ${right + parseFloat(button.right)}px`)
+  }
+})
+
+test('a picture in a message is a square thumbnail of a set size, so nothing moves when it loads, however many there are', () => {
+  const picture = ruleFor('.user-picture img').declarations
+  assert.deepEqual([picture.width, picture.height], ['120px', '120px'])
+  assert.equal(picture['object-fit'], 'cover')
+  // A width that waits for the picture (auto, with a least and a most) is what moved the row.
+  assert.ok(!('max-width' in picture) && !('min-width' in picture), JSON.stringify(picture))
+})
+
+test('the line for a picture that is gone fills the square its thumbnail had', () => {
+  const gone = ruleFor('.user-picture.is-gone').declarations
+  // 120px and the 1px border on each side.
+  assert.deepEqual([gone.width, gone.height], ['122px', '122px'])
+})
+
+test('a quote in an answer is set apart from Axiom’s own words, as the note about pictures it could not be shown is', () => {
+  const quote = ruleFor('.answer blockquote').declarations
+  assert.match(quote['border-left'] ?? '', /^2px solid var\(--/)
+  assert.equal(quote.color, 'var(--dim)')
+  assert.ok(quote['padding-left'], 'the words stand clear of the rule')
+})
+
+test('under its pictures, a message’s words keep their own width at the right edge, however wide the row above', () => {
+  const words = ruleFor('.user-pictures + .user-message-body').declarations
+  assert.equal(words.width, 'fit-content')
+  assert.equal(words['margin-left'], 'auto')
+})

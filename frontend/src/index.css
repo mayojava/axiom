@@ -612,6 +612,59 @@ button,a,textarea,summary {
   height: 13px;
 }
 
+/* The pictures that went with a message, above its words. Square thumbnails of a set size, so the
+   messages keep the screen and nothing moves when a picture loads; a click opens it in the panel. */
+.user-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.user-picture {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--well);
+  transition: border-color .15s;
+}
+
+button.user-picture:hover {
+  border-color: var(--ion-border);
+}
+
+.user-picture img {
+  display: block;
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+}
+
+/* A picture that was deleted from the workspace after it was sent. Its line fills the square
+   the thumbnail had: 120px and the border. */
+.user-picture.is-gone {
+  display: flex;
+  align-items: center;
+  width: 122px;
+  height: 122px;
+  padding: 8px 12px;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Under its pictures, a message's words keep their own width: a short line is not stretched to
+   the width of the row above it. */
+.user-pictures + .user-message-body {
+  width: fit-content;
+  margin-left: auto;
+}
+
 .user-message-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -958,9 +1011,11 @@ button,a,textarea,summary {
 }
 
 /* The voice button's icon. Axiom has one orb, the core; this is only a microphone. The voice
-   replies switch beside it is a loudspeaker of the same size. */
+   replies switch beside it is a loudspeaker of the same size, and the paperclip that attaches
+   pictures is a third. */
 .voice-chip,
-.replies-control {
+.replies-control,
+.attach-control {
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -974,27 +1029,103 @@ button,a,textarea,summary {
 }
 
 .voice-chip svg,
-.replies-control svg {
+.replies-control svg,
+.attach-control svg {
   width: 15px;
   height: 15px;
 }
 
 .voice-chip.off,
-.replies-control.is-silent {
+.replies-control.is-silent,
+.attach-control.is-off,
+.attach-control:disabled {
   border-color: var(--edge);
   color: var(--dim);
   opacity: .72;
 }
 
 .voice-control:not(:disabled):hover .voice-chip,
-.replies-control:hover {
+.replies-control:hover,
+.attach-control:not(.is-off):not(:disabled):hover {
   border-color: var(--ion);
   background: var(--glass-hi);
 }
 
-.replies-control {
+.replies-control,
+.attach-control {
   padding: 0;
   cursor: pointer;
+}
+
+/* Off because the model is text only. It still takes a click, to say so under the box. */
+.attach-control.is-off {
+  cursor: not-allowed;
+}
+
+/* Pictures waiting to go with the message: one row above the words. The row scrolls sideways
+   and never wraps, so the message box grows by one row and the messages keep the screen. */
+.picture-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  margin: 0 0 4px;
+  padding: 7px 8px 8px 0;
+  list-style: none;
+}
+
+.picture-strip li {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.picture-strip img {
+  display: block;
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+
+/* The ✕ on a waiting picture's corner. The row's padding keeps it from being cut off. */
+.picture-strip button {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: var(--glass-hi);
+  color: var(--fg);
+}
+
+.picture-strip button svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* The row cuts off whatever reaches past its edge, and the ✕ sits right at it: its focus ring is
+   drawn over its own border, not outside it. */
+.picture-strip button:focus-visible {
+  outline-offset: -2px;
+}
+
+.picture-strip button:not(:disabled):hover {
+  border-color: var(--ion);
+}
+
+.picture-strip button:disabled {
+  opacity: .5;
+}
+
+/* Files are being dragged over the message box. */
+.composer.is-dropping {
+  border-style: dashed;
+  border-color: var(--ion);
 }
 
 .send-button {
@@ -1732,6 +1863,14 @@ button,a,textarea,summary {
   letter-spacing: -.025em;
 }
 
+/* A quote is set apart from Axiom's own words. So is the note that opens an answer written
+   without the conversation's pictures, which is a quote (backend/app/agent/loop.py). */
+.answer blockquote {
+  border-left: 2px solid var(--edge);
+  padding-left: .85rem;
+  color: var(--dim);
+}
+
 .answer code {
   font-family: 'IBM Plex Mono',ui-monospace,monospace;
   font-size: .85em;
@@ -2066,6 +2205,17 @@ button,a,textarea,summary {
   .send-button {
     min-height: 40px;
   }
+  /* A fingertip needs more than the 20px ✕ a mouse gets. */
+  .picture-strip {
+    gap: 14px;
+    padding: 10px 11px 8px 0;
+  }
+  .picture-strip button {
+    top: -10px;
+    right: -10px;
+    width: 28px;
+    height: 28px;
+  }
 }
 
 @media(prefers-reduced-motion:reduce) {
@@ -2224,7 +2374,7 @@ button,a,textarea,summary {
   .assistant-content { padding-left: 10px; margin-left: 5px; }
   .message-column { padding: 17px 13px 21px; }
   .rail-action.selected::before { left: -3px; }
-  .voice-chip, .replies-control { width: 27px; height: 27px; }
+  .voice-chip, .replies-control, .attach-control { width: 27px; height: 27px; }
   .voice-soon { display: none; }
   .composer-hint { font-size: 10px; line-height: 1.6; }
 }

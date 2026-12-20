@@ -12,8 +12,11 @@ from app.agent import events
 from app.agent.loop import run_agent
 
 
-async def stream_agent(messages, approve=None):
-    """Async generator: yields the agent's events as they happen."""
+async def stream_agent(messages, approve=None, can_see=True):
+    """Async generator: yields the agent's events as they happen.
+
+    can_see: the model takes pictures (see run_agent).
+    """
     loop = asyncio.get_running_loop()
     queue = asyncio.Queue()
     stop = threading.Event()
@@ -21,7 +24,7 @@ async def stream_agent(messages, approve=None):
 
     def worker():
         try:
-            for ev in run_agent(messages, approve):
+            for ev in run_agent(messages, approve, can_see):
                 loop.call_soon_threadsafe(queue.put_nowait, ev)
                 if stop.is_set():          # client went away: stop after this step
                     break

@@ -103,7 +103,7 @@ class Chat(unittest.TestCase):
         """The system prompt the agent was given for each message, in order."""
         seen = []
 
-        def agent(history, wait):
+        def agent(history, wait, can_see=True):
             seen.append(history[0]["content"])
 
             async def events():

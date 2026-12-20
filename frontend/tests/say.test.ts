@@ -241,3 +241,11 @@ test('an answer with nothing to read aloud points at the screen', () => {
 test('with no news there is nothing to say', () => {
   assert.equal(replyAloud([], true, false), '')
 })
+
+// An answer written after the model server refused the conversation's pictures opens with a note
+// (backend/app/agent/loop.py, without_pictures). It is a quote, so it is for the eye.
+test('the note that an answer was written without its pictures is not read aloud; the answer is', () => {
+  const note = '> The model server would not take this conversation with its pictures, so this answer was written without seeing them. It said: `Error code: 400 - cannot decode image \'garden\'`\n\n'
+  assert.equal(openingToSay(`${note}It looks like a fern. Water it once a week.`), 'It looks like a fern. Water it once a week.')
+  assert.equal(openingToSay(note), NOTHING_TO_SAY)
+})
