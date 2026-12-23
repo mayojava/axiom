@@ -55,7 +55,30 @@ test('interrupting Axiom in a conversation opens a window of your own, and the c
 // ---------- how a conversation begins ----------
 
 test('a conversation begins when a message you spoke is sent to be answered aloud', () => {
-  assert.deepEqual(decide(NO_TALK, CALM, SPOKEN), { talk: ON, actions: ['stop-speech'] })
+  assert.deepEqual(decide(NO_TALK, CALM, SPOKEN), { talk: ON, actions: ['stop-answer'] })
+})
+
+test('a spoken message being sent stops an answer, but not the line Axiom is saying about its work', () => {
+  // "One moment." may be in the air when the words come back from the voice server.
+  for (const talk of [NO_TALK, ON, REOPENED]) {
+    const { actions } = decide(talk, facts({ speaking: true }), SPOKEN)
+    assert.deepEqual(actions, ['stop-answer'])
+    assert.equal(actions.includes('stop-speech'), false)
+  }
+})
+
+test('every other message that is sent still stops everything Axiom is saying', () => {
+  assert.deepEqual(decide(NO_TALK, CALM, TYPED).actions, ['stop-speech'])
+  assert.deepEqual(decide(NO_TALK, CALM, DICTATED).actions, ['stop-speech'])
+  assert.equal(decide(ON, CALM, TYPED).actions[0], 'stop-speech')
+  assert.equal(decide(ON, CALM, DICTATED).actions[0], 'stop-speech')
+})
+
+test('the microphone is never opened without everything Axiom is saying being stopped first', () => {
+  for (const talk of [NO_TALK, ON, TONING, REOPENED]) {
+    const { actions } = decide(talk, CALM, { type: 'voice' })
+    assert.deepEqual(actions, ['stop-speech', 'open-mic'])
+  }
 })
 
 test('a spoken message with voice replies off, or with no voice to answer, is plain dictation', () => {
@@ -81,7 +104,7 @@ test('when Axiom has finished speaking, a rising tone plays, and only then does 
 test('the whole loop, twice round', () => {
   const round: [TalkEvent, Partial<Facts>?][] = [[SPOKEN], [said('finished')], [{ type: 'toned' }], [{ type: 'voice' }, { recording: true }]]
   const { talk, actions } = walk([[{ type: 'voice' }], [{ type: 'voice' }, { recording: true }], ...round, ...round])
-  const round1 = ['stop-speech', 'rising-tone', 'open-mic', 'send-recording'] // sent, spoken, the tone, listening again, Stop
+  const round1 = ['stop-answer', 'rising-tone', 'open-mic', 'send-recording'] // sent, spoken, the tone, listening again, Stop
   assert.deepEqual(actions, ['stop-speech', 'open-mic', 'send-recording', ...round1, ...round1])
   assert.deepEqual(talk, REOPENED)
 })

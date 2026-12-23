@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { advance, ALL_LINES, createLines, FIRST_LINES, LINES, NO_WAIT, STILL_LINES, toolLine, type Wait } from '../src/lib/voice/lines'
+import { advance, ALL_LINES, createLines, FIRST_LINES, lineNews, LINES, NO_WAIT, STILL_LINES, toolLine, type Wait } from '../src/lib/voice/lines'
 
 // What Axiom says while it works on a spoken message, and when. Times are milliseconds on a
 // clock the tests hold, so every rule is checked without waiting.
@@ -52,9 +52,35 @@ test('while no spoken message is being worked on, nothing is said and nothing is
   assert.equal(last.tone, false)
 })
 
-test('a tool that starts before anything was said is announced at once', () => {
-  const { said } = run([[heard, 0], [tool('a'), 900]])
-  assert.deepEqual(said, [[SEARCH, 900]])
+test('a tool that starts before anything was said is announced a moment after it starts', () => {
+  const started = run([[heard, 0], [tool('a'), 900]])
+  assert.deepEqual(started.said, [])
+  assert.equal(started.last.wakeAt, 900 + LINES.settleMs)
+  assert.deepEqual(run([[heard, 0], [tool('a'), 900], [tick, 900 + LINES.settleMs]]).said, [[SEARCH, 1100]])
+})
+
+test('a tool that starts just as the first line is due does not hold the first line back', () => {
+  const { said, last } = run([[heard, 0], [tool('a'), 1400], [tick, 1500]])
+  assert.deepEqual(said, [[FIRST_LINES[0], 1500]])
+  assert.equal(last.wakeAt, null)
+})
+
+test('a tool that first needs your approval is not announced before the question, only once it is allowed', () => {
+  // The tool is reported as started, and the request to allow it follows at once.
+  const steps: Step[] = [[heard, 0], [tool('a', 'write_file'), 900], [{ type: 'asking', id: 'a' }, 905], [tick, 1100], [tick, 5000]]
+  assert.deepEqual(run(steps).said, [])
+  assert.deepEqual(run([...steps, [{ type: 'allowed', id: 'a' }, 6000], [tick, 6000 + LINES.gapMs]]).said, [['Writing your file.', 9000]])
+})
+
+test('the events of a turn are told to the lines: tools, approvals, and the end', () => {
+  assert.deepEqual(lineNews({ type: 'tool_call', id: 'a', name: 'web_search', args: {} }), { type: 'tool', id: 'a', name: 'web_search' })
+  assert.deepEqual(lineNews({ type: 'tool_result', id: 'a', ok: true, preview: '', ms: 5 }), { type: 'tool-over', id: 'a' })
+  assert.deepEqual(lineNews({ type: 'approval_request', id: 'a', name: 'write_file', args: {} }), { type: 'asking', id: 'a' })
+  assert.deepEqual(lineNews({ type: 'approval_result', id: 'a', approved: false }), { type: 'allowed', id: 'a' })
+  assert.deepEqual(lineNews({ type: 'answer', text: 'Done.' }), { type: 'over' })
+  assert.deepEqual(lineNews({ type: 'error', message: 'No.' }), { type: 'over' })
+  assert.equal(lineNews({ type: 'image', file: 'a.png' }), null)
+  assert.equal(lineNews({ type: 'done', steps: 1, ms: 1, tokens: 1 }), null)
 })
 
 test('a tool Axiom has no sentence for is not announced, and the first line still comes', () => {
@@ -88,24 +114,24 @@ test('a tool that came and went inside the gap is not mentioned', () => {
 
 test('three searches in a row are announced once', () => {
   const { said } = run([
-    [heard, 0], [tool('a'), 2000], [spoke, 3000], [done('a'), 4000],
+    [heard, 0], [tool('a'), 1000], [tick, 1200], [spoke, 3000], [done('a'), 4000],
     [tool('b'), 4100], [tick, 6000], [done('b'), 7000],
     [tool('c'), 7100], [tick, 9000],
   ])
-  assert.deepEqual(said, [[SEARCH, 2000]])
+  assert.deepEqual(said, [[SEARCH, 1200]])
 })
 
 test('a tool that was announced is not announced again, however long it runs', () => {
-  const { said } = run([[heard, 0], [tool('a'), 2000], [spoke, 3000], [tick, 13_000], [spoke, 14_000], [tick, 17_000], [tick, 20_000]])
-  assert.deepEqual(said, [[SEARCH, 2000], [STILL_LINES[0], 13_000]])
+  const { said } = run([[heard, 0], [tool('a'), 1000], [tick, 1200], [spoke, 3000], [tick, 13_000], [spoke, 14_000], [tick, 17_000], [tick, 20_000]])
+  assert.deepEqual(said, [[SEARCH, 1200], [STILL_LINES[0], 13_000]])
 })
 
 test('a different tool is announced once the gap allows, the latest one started first', () => {
   const { said } = run([
-    [heard, 0], [tool('a'), 2000], [spoke, 3000],
+    [heard, 0], [tool('a'), 1000], [tick, 1200], [spoke, 3000],
     [tool('b', 'read_page'), 3500], [tool('c', 'run_python'), 3600], [tick, 6000],
   ])
-  assert.deepEqual(said, [[SEARCH, 2000], ['Running your code.', 6000]])
+  assert.deepEqual(said, [[SEARCH, 1200], ['Running your code.', 6000]])
 })
 
 test('after a long quiet stretch Axiom says it is still working, with a different line each time', () => {
@@ -157,8 +183,8 @@ test('when the wait is over nothing more is said, and the end of a line in the a
 })
 
 test('a new spoken message starts afresh: the tools of the last one are forgotten', () => {
-  const { said } = run([[heard, 0], [tool('a'), 100], [spoke, 900], [over, 1000], [heard, 5000], [tick, 5100], [tick, 6500]])
-  assert.deepEqual(said, [[SEARCH, 100], [FIRST_LINES[0], 6500]])
+  const { said } = run([[heard, 0], [tool('a'), 100], [tick, 300], [spoke, 900], [over, 1000], [heard, 5000], [tick, 5100], [tick, 6500]])
+  assert.deepEqual(said, [[SEARCH, 300], [FIRST_LINES[0], 6500]])
 })
 
 test('every line there is can be kept ready: no line is missing and none is listed twice', () => {
@@ -220,11 +246,13 @@ test('the runner plays the note, says each line when it comes due, and counts qu
   assert.deepEqual(state.said, [FIRST_LINES[0], STILL_LINES[0]])
 })
 
-test('the runner says a tool’s line as the tool starts', async () => {
+test('the runner says a tool’s line a moment after the tool starts', async () => {
   const { state, lines, to } = clock()
   lines.tell({ type: 'heard' })
   await to(800)
   lines.tell({ type: 'tool', id: 'a', name: 'web_search' })
+  assert.deepEqual(state.said, [])
+  await to(800 + LINES.settleMs)
   assert.deepEqual(state.said, [SEARCH])
 })
 

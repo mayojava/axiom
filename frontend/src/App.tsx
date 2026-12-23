@@ -19,6 +19,7 @@ import { corePlace, describePresence, hasPendingApproval, impulseOf, newsSince, 
 import { coreSignal, kick, strike } from './lib/core/signal'
 import { moveWith } from './lib/core/transition'
 import { oneAtATime, picturesAllowed, savePictures } from './lib/pictures'
+import { createLines, lineNews } from './lib/voice/lines'
 import { replyAloud } from './lib/voice/say'
 import { connectionEvent, TALK, type Action, type Facts, type Talk } from './lib/voice/talk'
 import type { DoneEvent } from './lib/types'
@@ -113,8 +114,12 @@ export default function App() {
     connected: latest.current.connected,
   })
   const act = (action: Action, now: Talk) => {
+    // What stops Axiom's voice, keeps your words back or ends the conversation also ends the
+    // lines it says while it works. Only a spoken message going on its way leaves them be.
+    if (action === 'stop-speech' || action === 'hold-words' || action === 'silence-answer' || action === 'falling-tone') lines.tell({ type: 'over' })
     switch (action) {
       case 'stop-speech': return speaker.stop() // Axiom never talks over the microphone
+      case 'stop-answer': return speaker.stopAnswer()
       case 'open-mic': return void recorder.start(now.mic === 'reopened' ? { silenceMs: TALK.silenceMs } : undefined)
       case 'send-recording': return recorder.stop()
       case 'close-mic': return recorder.end()
@@ -130,6 +135,23 @@ export default function App() {
     }
   }
   const { talk, dispatch, busy: voiceBusy } = useTalk(facts, act)
+
+  // ---------- what Axiom says while it works ----------
+  // After a message you spoke, Axiom is not silent until its answer: a soft note says it heard
+  // you, then short lines say that it is working, and on what. The rules are in
+  // lib/voice/lines.ts; here they are told what happens. The speaker skips a line it cannot say.
+  const voice = useRef({ line: speaker.line, tone: speaker.tone })
+  voice.current = { line: speaker.line, tone: speaker.tone }
+  const [lines] = useState(() => createLines({
+    say: (line) => voice.current.line(line),
+    tone: () => void voice.current.tone('heard'),
+    now: () => performance.now(),
+    later: (run, ms) => {
+      const timer = setTimeout(run, ms)
+      return () => clearTimeout(timer)
+    },
+  }))
+  useEffect(() => () => lines.tell({ type: 'over' }), [lines]) // no line after the page is gone
   const keepWords = (text: string) => setDraft((current) => (current ? `${current} ${text}` : text))
 
   /**
@@ -232,6 +254,8 @@ export default function App() {
       const job: Job = { keep: fate === 'keep' }
       jobs.current.add(job)
       setTranscribing(true)
+      // From here until the answer there would be silence: Axiom says it heard you, then that it is working.
+      if (!job.keep && latest.current.answersAloud) lines.tell({ type: 'heard' })
       let problem: string | null = null
       try {
         const text = (await api.transcribe(wav)).trim()
@@ -309,6 +333,13 @@ export default function App() {
     const { news, seen: now } = newsSince(seen.current, agent.turns, agent.busy)
     seen.current = now
     for (const event of news) strike(coreSignal, impulseOf(event), performance.now() / 1000)
+    // The lines hear what Axiom is doing, and end with the answer: it waits for a line in the
+    // air to finish, and no line starts after it.
+    // Only a turn you spoke has lines: a typed one that is still running while you dictate says nothing.
+    for (const event of spokenTurn.current ? news : []) {
+      const told = lineNews(event)
+      if (told) lines.tell(told)
+    }
     if (news.some((event) => event.type === 'error')) dispatch({ type: 'failed' })
     const answered = news.some((event) => event.type === 'answer')
     const words = replyAloud(news, spokenTurn.current, micLive() || micPending())
@@ -316,7 +347,13 @@ export default function App() {
     // while the turn still waits. Speech that fails ends a conversation whichever it was.
     if (words) void say(words).then((outcome) => (answered || outcome === 'failed') && dispatch({ type: 'said', outcome }))
     else if (answered) dispatch({ type: 'said', outcome: 'failed' }) // in a conversation, an answer that is not said ends it
-  }, [agent.turns, agent.busy, say, dispatch, micLive, micPending])
+  }, [agent.turns, agent.busy, say, dispatch, micLive, micPending, lines])
+  // The lines belong to a spoken message on its way to a spoken answer. When there is none (the
+  // recording had no words, the message could not go, it went to be answered on screen only,
+  // the turn is over), there is nothing for them to say.
+  useEffect(() => {
+    if (!transcribing && !(agent.busy && spokenTurn.current)) lines.tell({ type: 'over' })
+  }, [transcribing, agent.busy, lines])
   // A connection that is lost ends a conversation: at once when a turn was cut off by it.
   const link = useRef({ open: false, busy: false })
   useEffect(() => {

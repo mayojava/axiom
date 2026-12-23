@@ -48,7 +48,8 @@ export type TalkEvent =
   | { type: 'muted' } // voice replies were switched off
 
 export type Action =
-  | 'stop-speech' // Axiom stops talking
+  | 'stop-speech' // Axiom stops talking: an answer, and a line about its work
+  | 'stop-answer' // Axiom stops saying an answer; a line about its work is left to finish
   | 'open-mic' // start recording; in a 'reopened' window, with the silence limit
   | 'send-recording' // Stop: the recording is sent
   | 'close-mic' // stop recording without sending; words with a voice in them are kept
@@ -98,8 +99,9 @@ export function decide(talk: Talk, facts: Facts, event: TalkEvent): Decision {
       return { talk: { on: talk.on, mic: 'clicked' }, actions: ['stop-speech', 'open-mic'] }
 
     case 'sent':
-      // A message that is sent ends whatever Axiom was saying.
-      if (event.spoken && event.aloud) return { talk: { on: true, mic: 'clicked' }, actions: ['stop-speech'] }
+      // A message that is sent ends whatever Axiom was saying. Only a line about its work is
+      // spared, and only here: "One moment." may be in the air as your words come back (lines.ts).
+      if (event.spoken && event.aloud) return { talk: { on: true, mic: 'clicked' }, actions: ['stop-answer'] }
       if (!talk.on) return { talk, actions: ['stop-speech'] }
       // A typed message is your way of ending it. A spoken one that will get no spoken answer ends it by itself.
       return event.spoken ? over('stop-speech', ...words, 'falling-tone') : over('stop-speech', ...words)

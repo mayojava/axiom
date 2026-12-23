@@ -7,11 +7,15 @@
 // runs them with a clock, a voice and a note. The lines are a fixed list, so the speaker can
 // keep each one ready and say it at once (speaker.ts).
 import { ACTIVITY } from '../core/presence'
+import type { AgentEvent } from '../types'
 
 export const LINES = {
   firstMs: 1500, // the first line comes this long after your recording ended, if nothing was said
   gapMs: 3000, // at least this long between the end of one line and the start of the next
   stillMs: 10000, // after this long with no line, Axiom says it is still working
+  // A tool is announced this long after it starts. One that needs your approval is reported as
+  // started and asks a moment later: the question must come first, not "Writing your file."
+  settleMs: 200,
 }
 
 /** Said when the answer is not ready yet. They take turns. */
@@ -37,7 +41,7 @@ export type Wait = {
   saying: boolean // a line is in the air
   last: string // the last line said in this wait
   asking: readonly string[] // the approvals Axiom is waiting for
-  tools: readonly { id: string; name: string; told: boolean }[] // the tools running now, in the order they started
+  tools: readonly { id: string; name: string; at: number; told: boolean }[] // the tools running now, in the order they started, and when
   first: number // whose turn it is among the first lines; kept from one wait to the next
   still: number // and among the still-working lines
 }
@@ -52,6 +56,19 @@ export type LineNews =
   | { type: 'allowed'; id: string } // and has its answer, yes or no
   | { type: 'over' } // the wait has ended: the answer is here, the turn failed, or voice was stopped
 
+/** What an event of the running turn means for the lines. Nothing, for most. */
+export function lineNews(event: AgentEvent): LineNews | null {
+  switch (event.type) {
+    case 'tool_call': return { type: 'tool', id: event.id, name: event.name }
+    case 'tool_result': return { type: 'tool-over', id: event.id }
+    case 'approval_request': return { type: 'asking', id: event.id }
+    case 'approval_result': return { type: 'allowed', id: event.id }
+    case 'answer':
+    case 'error': return { type: 'over' }
+    default: return null
+  }
+}
+
 export type LineEvent = LineNews | { type: 'spoke' } | { type: 'tick' } // a line has ended; the clock has moved
 
 export type Step = {
@@ -62,11 +79,11 @@ export type Step = {
 }
 
 /** The tool to announce: the latest one started that has a line, was not announced, and would not repeat the last line. */
-function toAnnounce(wait: Wait): { id: string; line: string } | null {
+function toAnnounce(wait: Wait): { id: string; line: string; at: number } | null {
   for (let index = wait.tools.length - 1; index >= 0; index--) {
-    const { id, name, told } = wait.tools[index]
+    const { id, name, at, told } = wait.tools[index]
     const line = toolLine(name)
-    if (!told && line && line !== wait.last) return { id, line }
+    if (!told && line && line !== wait.last) return { id, line, at }
   }
   return null
 }
@@ -82,7 +99,7 @@ export function advance(before: Wait, event: LineEvent, at: number): Step {
     case 'over':
       return { wait: { ...NO_WAIT, run: before.run, first: before.first, still: before.still }, say: null, tone: false, wakeAt: null }
     case 'tool':
-      if (wait.on && !wait.tools.some((running) => running.id === event.id)) wait = { ...wait, tools: [...wait.tools, { id: event.id, name: event.name, told: false }] }
+      if (wait.on && !wait.tools.some((running) => running.id === event.id)) wait = { ...wait, tools: [...wait.tools, { id: event.id, name: event.name, at, told: false }] }
       break
     case 'tool-over':
       wait = { ...wait, tools: wait.tools.filter((running) => running.id !== event.id) }
@@ -103,7 +120,7 @@ export function advance(before: Wait, event: LineEvent, at: number): Step {
   if (!wait.on || wait.saying || wait.asking.length > 0) return { wait, say: null, tone, wakeAt: null }
 
   const tool = toAnnounce(wait)
-  const toolAt = wait.voiced ? wait.quiet + LINES.gapMs : wait.since
+  const toolAt = tool ? Math.max(wait.voiced ? wait.quiet + LINES.gapMs : wait.since, tool.at + LINES.settleMs) : Infinity
   const generalAt = wait.voiced ? wait.quiet + LINES.stillMs : wait.since + LINES.firstMs
   if (tool && toolAt <= at) {
     const tools = wait.tools.map((running) => (running.id === tool.id ? { ...running, told: true } : running))
@@ -115,7 +132,7 @@ export function advance(before: Wait, event: LineEvent, at: number): Step {
     const next = wait.voiced ? { still: wait.still + 1 } : { first: wait.first + 1 }
     return { wait: { ...wait, ...next, saying: true, last: line }, say: line, tone, wakeAt: null }
   }
-  return { wait, say: null, tone, wakeAt: tool ? Math.min(toolAt, generalAt) : generalAt }
+  return { wait, say: null, tone, wakeAt: Math.min(toolAt, generalAt) }
 }
 
 /** What the runner needs from the page. */
