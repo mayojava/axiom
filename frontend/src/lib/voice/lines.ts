@@ -39,13 +39,13 @@ export type Wait = {
   quiet: number // since when Axiom has been quiet: the end of its last line, or of a question it asked
   voiced: boolean // Axiom has said something in this wait
   saying: boolean // a line is in the air
-  last: string // the last line said in this wait
+  named: readonly string[] // the tool sentences said in this wait: each is said once
   asking: readonly string[] // the approvals Axiom is waiting for
   tools: readonly { id: string; name: string; at: number; told: boolean }[] // the tools running now, in the order they started, and when
   first: number // whose turn it is among the first lines; kept from one wait to the next
   still: number // and among the still-working lines
 }
-export const NO_WAIT: Wait = { on: false, run: 0, since: 0, quiet: 0, voiced: false, saying: false, last: '', asking: [], tools: [], first: 0, still: 0 }
+export const NO_WAIT: Wait = { on: false, run: 0, since: 0, quiet: 0, voiced: false, saying: false, named: [], asking: [], tools: [], first: 0, still: 0 }
 
 /** What the page tells the lines. */
 export type LineNews =
@@ -78,12 +78,16 @@ export type Step = {
   wakeAt: number | null // when a line could next come due, if nothing happens before
 }
 
-/** The tool to announce: the latest one started that has a line, was not announced, and would not repeat the last line. */
+/**
+ * The tool to announce: the latest one started that has a line and was not announced, and whose
+ * sentence has not been said for this message. Ten searches are "Searching the web." once;
+ * after that the still-working lines take over.
+ */
 function toAnnounce(wait: Wait): { id: string; line: string; at: number } | null {
   for (let index = wait.tools.length - 1; index >= 0; index--) {
     const { id, name, at, told } = wait.tools[index]
     const line = toolLine(name)
-    if (!told && line && line !== wait.last) return { id, line, at }
+    if (!told && line && !wait.named.includes(line)) return { id, line, at }
   }
   return null
 }
@@ -124,13 +128,13 @@ export function advance(before: Wait, event: LineEvent, at: number): Step {
   const generalAt = wait.voiced ? wait.quiet + LINES.stillMs : wait.since + LINES.firstMs
   if (tool && toolAt <= at) {
     const tools = wait.tools.map((running) => (running.id === tool.id ? { ...running, told: true } : running))
-    return { wait: { ...wait, tools, saying: true, last: tool.line }, say: tool.line, tone, wakeAt: null }
+    return { wait: { ...wait, tools, saying: true, named: [...wait.named, tool.line] }, say: tool.line, tone, wakeAt: null }
   }
   if (generalAt <= at) {
     const [list, turn] = wait.voiced ? [STILL_LINES, wait.still] : [FIRST_LINES, wait.first]
     const line = list[turn % list.length]
     const next = wait.voiced ? { still: wait.still + 1 } : { first: wait.first + 1 }
-    return { wait: { ...wait, ...next, saying: true, last: line }, say: line, tone, wakeAt: null }
+    return { wait: { ...wait, ...next, saying: true }, say: line, tone, wakeAt: null }
   }
   return { wait, say: null, tone, wakeAt: Math.min(toolAt, generalAt) }
 }

@@ -121,6 +121,27 @@ test('three searches in a row are announced once', () => {
   assert.deepEqual(said, [[SEARCH, 1200]])
 })
 
+test('a tool sentence is said once for a message: after it, the still-working lines take over', () => {
+  // Searches one after another for half a minute. Found by the review: the sentence came back after every still-working line.
+  const { said } = run([
+    [heard, 0], [tool('a'), 100], [tick, 300], [spoke, 1300], [done('a'), 2000],
+    [tool('b'), 2100], [tick, 11_300], [spoke, 12_300], [done('b'), 13_000],
+    [tool('c'), 13_100], [tick, 15_300], [tick, 22_300], [spoke, 23_300], [done('c'), 24_000],
+    [tool('d'), 24_100], [tick, 26_300],
+  ])
+  assert.deepEqual(said, [[SEARCH, 300], [STILL_LINES[0], 11_300], [STILL_LINES[1], 22_300]])
+})
+
+test('searching and reading by turns are announced once each, not for the whole turn', () => {
+  const { said } = run([
+    [heard, 0], [tool('a'), 100], [tick, 300], [spoke, 1300], [done('a'), 1350],
+    [tool('b', 'read_page'), 1400], [tick, 4300], [spoke, 5300], [done('b'), 5350],
+    [tool('c'), 5400], [tick, 8300], [done('c'), 8350],
+    [tool('d', 'read_page'), 8400], [tick, 11_300], [tick, 15_300],
+  ])
+  assert.deepEqual(said, [[SEARCH, 300], [READ, 4300], [STILL_LINES[0], 15_300]])
+})
+
 test('a tool that was announced is not announced again, however long it runs', () => {
   const { said } = run([[heard, 0], [tool('a'), 1000], [tick, 1200], [spoke, 3000], [tick, 13_000], [spoke, 14_000], [tick, 17_000], [tick, 20_000]])
   assert.deepEqual(said, [[SEARCH, 1200], [STILL_LINES[0], 13_000]])

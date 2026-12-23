@@ -86,8 +86,10 @@ In order, after a spoken message (voice replies on):
 - **Tools.** A tool's line is said when the tool starts, if the gap allows. If not, it is said
   when the gap ends and only if that tool is still running. A tool that came and went in the
   gap is not mentioned.
-- **No line twice in a row.** Three searches one after another are announced once. After that
-  the "still working" lines take over.
+- **Each tool sentence once.** Three searches one after another are announced once. After that
+  the "still working" lines take over. (Made exact after the review: a tool's sentence is said
+  once for a message, so searching and reading by turns are two lines, not a line every few
+  seconds for the whole turn.)
 - **An approval.** When Axiom asks to be allowed something, that question is already spoken.
   No line is said while it waits for the answer.
 - **The answer wins.** Once the answer has arrived no new line starts. A line being said is
