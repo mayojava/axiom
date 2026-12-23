@@ -13,13 +13,18 @@ import { usePictures } from './hooks/usePictures'
 import { usePoll } from './hooks/usePoll'
 import { useRecorder } from './hooks/useRecorder'
 import { useSpeaker } from './hooks/useSpeaker'
+import { useTalk } from './hooks/useTalk'
 import { api } from './lib/api'
 import { corePlace, describePresence, hasPendingApproval, impulseOf, newsSince, NOTHING_SEEN } from './lib/core/presence'
 import { coreSignal, kick, strike } from './lib/core/signal'
 import { moveWith } from './lib/core/transition'
 import { oneAtATime, picturesAllowed, savePictures } from './lib/pictures'
 import { replyAloud } from './lib/voice/say'
+import { connectionEvent, TALK, type Action, type Facts, type Talk } from './lib/voice/talk'
 import type { DoneEvent } from './lib/types'
+
+/** A recording on its way to becoming words. `keep`: the words go into the message box, not to Axiom. */
+type Job = { keep: boolean }
 
 const SUGGESTIONS: Suggestion[] = [
   { title: 'Check today’s football scores', prompt: 'What are today’s Champions League scores?', icon: 'scores' },
@@ -81,46 +86,84 @@ export default function App() {
   // frame later, a transcription takes seconds, and pictures are uploaded first. So the code that
   // sends reads the latest state from here, not the state it was created with, or two quick
   // presses of Enter would send twice.
-  const latest = useRef({ draft, send: agent.send, canSend: false, answersAloud: false, stopSpeaking: () => {}, noPictures: seeing.reason })
+  const latest = useRef({ draft, send: agent.send, canSend: false, answersAloud: false, connected: false, speaking: false, noPictures: seeing.reason })
   latest.current = {
     draft,
     send: agent.send,
     canSend: !agent.busy && agent.connection === 'open',
     // A spoken message is answered aloud while voice replies are on and there is a voice to answer with.
     answersAloud: speaker.replies && speaker.choice.kind !== 'none',
-    stopSpeaking: speaker.stop,
+    connected: agent.connection === 'open',
+    speaking: speaker.speaking,
     noPictures: seeing.reason, // why the model can't take pictures; null while it can
   }
   const spokenTurn = useRef(false) // the turn on screen was sent as a spoken message, to be answered aloud
+  const jobs = useRef(new Set<Job>()) // the recordings that are being made into words
+
+  // ---------- the voice conversation ----------
+  // After a spoken message is answered aloud, the microphone opens again by itself, until the
+  // conversation ends. What happens next is decided by the rules in lib/voice/talk.ts; here each
+  // decision is carried out. Both functions are called only when something happens, never while
+  // the page is being drawn, so they can name the recorder, which is set up further down.
+  const facts = (): Facts => ({
+    recording: recorder.live(),
+    transcribing: recorder.pending() || jobs.current.size > 0,
+    speaking: latest.current.speaking,
+    visible: document.visibilityState === 'visible',
+    connected: latest.current.connected,
+  })
+  const act = (action: Action, now: Talk) => {
+    switch (action) {
+      case 'stop-speech': return speaker.stop() // Axiom never talks over the microphone
+      case 'open-mic': return void recorder.start(now.mic === 'reopened' ? { silenceMs: TALK.silenceMs } : undefined)
+      case 'send-recording': return recorder.stop()
+      case 'close-mic': return recorder.end()
+      case 'hold-words':
+        recorder.hold()
+        for (const job of jobs.current) job.keep = true
+        return
+      case 'silence-answer':
+        spokenTurn.current = false
+        return
+      case 'rising-tone': return void speaker.tone('rising').then(() => dispatch({ type: 'toned' }))
+      case 'falling-tone': return void speaker.tone('falling')
+    }
+  }
+  const { talk, dispatch, busy: voiceBusy } = useTalk(facts, act)
+  const keepWords = (text: string) => setDraft((current) => (current ? `${current} ${text}` : text))
 
   /**
    * Sends the message box, or `words` when given, and moves the core to the new turn as it appears.
    * Pictures waiting in the box go with it: they are saved in the workspace first, and stay in
    * the box until the message has gone.
-   * `spoken` words that can't be sent right now go into the box instead of being lost.
-   * A message that is sent ends whatever Axiom was saying.
+   * Words that were spoken come with their `job`. They go into the box instead of being lost
+   * when they can't be sent right now, and when voice was ended while they were on their way.
    */
-  const send = useCallback((words?: string, spoken = false) => {
+  const send = useCallback((words?: string, job?: Job) => {
+    const spoken = job !== undefined
     /** Hands the message to the agent. `names` are its pictures in the workspace, `ids` the same pictures in the box. */
     const deliver = (names: string[], ids: number[]) => {
       const text = words ?? latest.current.draft
-      const aloud = spoken && latest.current.answersAloud
+      if (job) jobs.current.delete(job) // from here the words are sent or in the box, no longer on their way
       try {
+        if (job?.keep) return keepWords(text)
+        const aloud = spoken && latest.current.answersAloud
         // Nothing takes pictures out of the box while they are uploaded (the ✕ and New chat are
         // held until it ends). Were one gone all the same, the message would not go without it.
         const box = waitingPictures()
         const sent = ids.every((id) => box.some((picture) => picture.id === id)) && latest.current.send(text, aloud, names)
         if (sent) {
-          latest.current.stopSpeaking()
           spokenTurn.current = aloud
           takeOut(...ids) // they are in the message now; and what was said about a picture is over
         }
         if (sent && !spoken) setDraft('')
-        else if (!sent && spoken) setDraft((current) => (current ? `${current} ${text}` : text))
+        else if (!sent && spoken) keepWords(text)
+        if (sent) dispatch({ type: 'sent', spoken, aloud })
+        else if (spoken) dispatch({ type: 'unsent' })
       } finally {
         // In the same update as the send, so the status goes straight from Transcribing to Thinking,
         // and the Send button from Uploading to Working.
-        if (spoken) setTranscribing(false)
+        if (spoken) setTranscribing(jobs.current.size > 0)
         if (ids.length > 0) uploaded()
       }
     }
@@ -132,7 +175,7 @@ export default function App() {
     /** The same, with the core moving to the new turn. */
     const go = (names: string[] = [], ids: number[] = []) => {
       // A message that can't go changes nothing on screen, so there is nothing to move.
-      if (!latest.current.canSend || !((words ?? latest.current.draft).trim() || names.length > 0)) return deliver(names, ids)
+      if (!latest.current.canSend || job?.keep || !((words ?? latest.current.draft).trim() || names.length > 0)) return deliver(names, ids)
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       moveWith(document, still, () => {
         flushSync(() => deliver(names, ids))
@@ -143,14 +186,16 @@ export default function App() {
     }
     /** A message that can't start: spoken words are kept in the box, and typed ones are there already. */
     const hold = () => {
-      if (!spoken) return
-      const text = words ?? ''
-      setDraft((current) => (current ? `${current} ${text}` : text))
-      setTranscribing(false)
+      if (!job) return
+      jobs.current.delete(job)
+      keepWords(words ?? '')
+      setTranscribing(jobs.current.size > 0)
+      if (!job.keep) dispatch({ type: 'unsent' })
     }
 
     const waiting = waitingPictures()
-    if (waiting.length === 0) return go()
+    // Words that are only being kept go into the box beside the pictures; nothing is uploaded for them.
+    if (waiting.length === 0 || job?.keep) return go()
     if (latest.current.noPictures) {
       // The model stopped taking pictures after these were attached.
       setPictureProblem(`${latest.current.noPictures} Remove the pictures to send this message.`)
@@ -167,7 +212,7 @@ export default function App() {
         uploaded()
       },
     )
-  }, [waitingPictures, pictureSaved, takeOut, setPictureProblem])
+  }, [waitingPictures, pictureSaved, takeOut, setPictureProblem, dispatch])
   const typeDraft = useCallback((value: string) => {
     setDraft(value)
     kick(coreSignal, 0.1) // the core stirs as you type
@@ -175,32 +220,39 @@ export default function App() {
 
   // ---------- voice: record → backend /transcribe → voice server (other laptop) → send ----------
   const recorder = useRecorder({
-    onError: setVoiceError,
+    onError: (message) => {
+      setVoiceError(message)
+      dispatch({ type: 'unheard' })
+    },
     onLevel: (level) => {
       coreSignal.level = level // the core moves with your voice
     },
-    onRecorded: async (wav) => {
+    // A recording arrives to be sent, or to be kept: voice was ended before it was sent.
+    onRecorded: async (wav, fate) => {
+      const job: Job = { keep: fate === 'keep' }
+      jobs.current.add(job)
       setTranscribing(true)
+      let problem: string | null = null
       try {
         const text = (await api.transcribe(wav)).trim()
-        if (text) return send(text, true) // which also ends "transcribing"
-        setVoiceError('Didn’t catch any speech. Try again a little closer to the mic.')
+        if (text) return send(text, job) // which also ends "transcribing"
+        // Kept words that turn out to be no words at all are nothing to report.
+        if (!job.keep) problem = 'Didn’t catch any speech. Try again a little closer to the mic.'
       } catch (error) {
-        setVoiceError(error instanceof Error ? error.message : 'Transcription failed.')
+        problem = error instanceof Error ? error.message : 'Transcription failed.'
       }
-      setTranscribing(false)
+      jobs.current.delete(job)
+      setTranscribing(jobs.current.size > 0)
+      if (problem) setVoiceError(problem)
+      if (!job.keep) dispatch({ type: 'unheard' })
     },
+    onSilence: () => dispatch({ type: 'silence' }),
   })
-  const micOpen = useRef(false)
-  micOpen.current = recorder.state !== 'idle'
   const toggleVoice = () => {
     setVoiceError(null)
     setPictureProblem(null) // one sentence shows under the box: an old one must not hide what comes next
-    if (recorder.state === 'recording') return recorder.stop()
-    if (recorder.state !== 'idle' || transcribing) return
     speaker.prime() // inside the click: a browser lets sound start only from one
-    speaker.stop() // Axiom never talks over the microphone
-    void recorder.start()
+    dispatch({ type: 'voice' })
   }
   const openPanel = (tab: PanelTab) => {
     setPanelTab(tab)
@@ -220,8 +272,7 @@ export default function App() {
   const cannotLeave = agent.busy || sending
   const newSession = () => {
     if (cannotLeave) return
-    speaker.stop()
-    spokenTurn.current = false
+    dispatch({ type: 'left' })
     agent.newSession()
     setDraft('')
     attached.clear()
@@ -230,8 +281,7 @@ export default function App() {
   }
   const openSession = async (id: string) => {
     if (cannotLeave) return
-    speaker.stop()
-    spokenTurn.current = false
+    dispatch({ type: 'left' })
     setSessionError(null)
     try {
       await agent.openSession(id)
@@ -250,16 +300,38 @@ export default function App() {
   // The core answers what happens in the running turn: a ring goes out for each tool step, a
   // larger one for the answer. A conversation that is reopened is history, and rings nothing.
   // In a turn that was sent as a spoken message, Axiom also says the opening of its answer, and
-  // says so each time a tool needs your approval.
+  // says so each time a tool needs your approval. The conversation hears how the turn went:
+  // that it failed, or what became of saying its answer.
   const seen = useRef(NOTHING_SEEN)
   const say = speaker.say
+  const { live: micLive, pending: micPending } = recorder
   useEffect(() => {
     const { news, seen: now } = newsSince(seen.current, agent.turns, agent.busy)
     seen.current = now
     for (const event of news) strike(coreSignal, impulseOf(event), performance.now() / 1000)
-    const words = replyAloud(news, spokenTurn.current, micOpen.current)
-    if (words) void say(words)
-  }, [agent.turns, agent.busy, say])
+    if (news.some((event) => event.type === 'error')) dispatch({ type: 'failed' })
+    const answered = news.some((event) => event.type === 'answer')
+    const words = replyAloud(news, spokenTurn.current, micLive() || micPending())
+    // Only the end of the answer opens the microphone again: the line about an approval is said
+    // while the turn still waits. Speech that fails ends a conversation whichever it was.
+    if (words) void say(words).then((outcome) => (answered || outcome === 'failed') && dispatch({ type: 'said', outcome }))
+    else if (answered) dispatch({ type: 'said', outcome: 'failed' }) // in a conversation, an answer that is not said ends it
+  }, [agent.turns, agent.busy, say, dispatch, micLive, micPending])
+  // A connection that is lost ends a conversation: at once when a turn was cut off by it.
+  const link = useRef({ open: false, busy: false })
+  useEffect(() => {
+    const event = connectionEvent(link.current, agent.connection === 'open')
+    link.current = { open: agent.connection === 'open', busy: agent.busy }
+    if (event) dispatch(event)
+  }, [agent.connection, agent.busy, dispatch])
+  // A microphone that Axiom opened is not left open on a page nobody is looking at.
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState !== 'visible') dispatch({ type: 'hidden' })
+    }
+    document.addEventListener('visibilitychange', hidden)
+    return () => document.removeEventListener('visibilitychange', hidden)
+  }, [dispatch])
   // A file dropped beside the message box would make the browser leave Axiom to show that file.
   // The box takes its own drops first (Composer); everywhere else a dragged file is refused.
   useEffect(() => {
@@ -275,17 +347,17 @@ export default function App() {
       window.removeEventListener('drop', refuse)
     }
   }, [])
-  // Esc serves the voice first: it stops Axiom speaking. Otherwise it closes the details panel.
-  const { speaking, stop: stopSpeaking } = speaker
+  // Esc serves the voice first: while voice is doing anything, it ends that and leaves the
+  // details panel alone. The rest of the time it closes the panel.
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (speaking) stopSpeaking()
+      if (voiceBusy()) dispatch({ type: 'end' })
       else if (!historyOpen) setPanelOpen(false)
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
-  }, [historyOpen, speaking, stopSpeaking])
+  }, [historyOpen, voiceBusy, dispatch])
   const lastDone = useMemo(() => {
     for (let i = agent.turns.length - 1; i >= 0; i--) {
       const done = agent.turns[i].events.find((event): event is DoneEvent => event.type === 'done')
@@ -359,7 +431,16 @@ export default function App() {
           speaking: speaker.speaking,
           replies: speaker.replies,
           choice: speaker.choice,
-          onReplies: () => speaker.setReplies(!speaker.replies),
+          onReplies: () => {
+            const on = !speaker.replies
+            speaker.setReplies(on)
+            if (!on) dispatch({ type: 'muted' })
+          },
+          talking: talk.on,
+          // End shows while voice is doing anything, when voice replies are on. With them off
+          // there is no conversation to end, and Esc still stops a recording without sending it.
+          ending: speaker.replies && (talk.on || recorder.state !== 'idle' || transcribing || speaker.speaking),
+          onEnd: () => dispatch({ type: 'end' }),
         }} pictures={{
           held: attached.held,
           allowed: seeing.allowed,

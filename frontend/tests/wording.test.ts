@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { REPLIES_NAME, listeningDetail, listeningPlaceholder, repliesTitle, speechFailed, voiceHint, voiceLabel } from '../src/lib/voice/wording'
+import { END_LABEL, END_NAME, END_TITLE, REPLIES_NAME, listeningDetail, listeningPlaceholder, repliesTitle, speechFailed, voiceHint, voiceLabel } from '../src/lib/voice/wording'
 
 test('the voice button reads Voice, then Stop with the time, then Transcribing', () => {
   assert.equal(voiceLabel('idle', 0, null), 'Voice')
@@ -79,4 +79,31 @@ test('while Axiom speaks, the hint says how to stop it', () => {
 test('an answer that could not be said gives the reason, and says what it was that failed', () => {
   assert.equal(speechFailed('The voice server is offline.'), 'Axiom couldn’t answer aloud. The voice server is offline.')
   assert.equal(speechFailed(''), 'Axiom couldn’t answer aloud.')
+})
+
+test('the End button reads End, and says that nothing is sent and no words are lost', () => {
+  assert.equal(END_NAME, 'End')
+  assert.ok(END_LABEL.startsWith(END_NAME), 'what a screen reader says begins with what the button shows')
+  assert.match(END_TITLE, /not sent|unsent|without sending/)
+  assert.match(END_TITLE, /message box/)
+})
+
+test('in a voice conversation, the hint says that Esc ends it', () => {
+  for (const state of ['idle', 'recording', 'processing', 'transcribing'] as const) {
+    assert.equal(voiceHint(true, false, state, true), 'Esc ends the voice conversation', state)
+  }
+  assert.equal(voiceHint(true, true, 'idle', true), 'Esc ends the voice conversation', 'while Axiom speaks, too')
+})
+
+test('while a recording is being made or transcribed outside a conversation, the hint says that Esc stops it without sending', () => {
+  for (const state of ['recording', 'processing', 'transcribing'] as const) {
+    assert.equal(voiceHint(true, false, state), 'Esc stops without sending', state)
+    assert.equal(voiceHint(false, false, state), 'Esc stops without sending', state)
+  }
+})
+
+test('with voice at rest the hint is as it was', () => {
+  assert.equal(voiceHint(true, false, 'idle'), 'Voice sends when you pause')
+  assert.equal(voiceHint(false, false, 'idle', false), 'Voice records until you click Stop')
+  assert.equal(voiceHint(true, true, 'idle', false), 'Esc stops Axiom speaking')
 })

@@ -86,6 +86,12 @@ It prints the `VOICE_URL` line to put in `backend/.env` on the laptop that runs 
 
 - **Dictation.** Click **Voice** and talk. Axiom sends your message when you pause for two seconds, after a two-second countdown that a word from you cancels. **Stop** sends at once.
 - **Talk back.** When you spoke your message, Axiom says the opening of its answer aloud, and the whole answer is on screen as always. The speaker button beside Voice turns spoken replies off and on. While Axiom speaks, the voice button reads Interrupt: a click stops the speech and listens to you. Esc stops the speech too. A typed message is never answered aloud.
+- **Keep listening.** After Axiom has said its answer, a short rising tone sounds and the microphone opens again by itself, so you can go on talking without touching anything. This is a voice conversation: it begins when you send a spoken message with spoken replies on.
+  - **End**, beside the other buttons, ends it. So does Esc. Nothing more is sent: words you had not sent yet go into the message box, and if Axiom was still working, its answer appears without being said.
+  - It ends by itself, with a short falling tone, when the reopened microphone hears no voice for eight seconds; when a recording has no speech in it; when the turn fails or the connection drops; when the answer cannot be spoken; when the browser refuses the microphone; and when Axiom is not on screen (another tab, or minimised) as the microphone would open, or while a microphone that Axiom opened is open. A microphone you opened with a click is never closed for silence or for switching away.
+  - Typing a message, starting or opening another chat, and turning spoken replies off end it too, without a tone.
+  - The microphone is never open while Axiom speaks, and a closed microphone is released, not muted.
+  - With spoken replies off there is no conversation: Voice dictates one message, as before.
 
 Talk back uses Kokoro on the voice laptop. Install it there once:
 

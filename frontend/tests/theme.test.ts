@@ -313,3 +313,23 @@ test('under its pictures, a message’s words keep their own width at the right 
   assert.equal(words.width, 'fit-content')
   assert.equal(words['margin-left'], 'auto')
 })
+
+test('the End button is a neutral control, never the colour of the live microphone', () => {
+  const own = rules(css).filter((rule) => rule.selector.includes('.end-control'))
+  const base = own.find((rule) => rule.selector.trim() === '.end-control' && !rule.inside)
+  assert.ok(base, 'there is a rule for .end-control')
+  assert.equal(base.declarations.height, '30px', 'as tall as the buttons beside it, so the row is no taller for it')
+  assert.match(base.declarations.border, /var\(--edge\)/)
+  const colours = own.flatMap((rule) => Object.values(rule.declarations)).join(' ')
+  assert.equal(colours.includes('--warn'), false, 'ice blue means the microphone is live')
+  const pointed = own.find((rule) => /:hover/.test(rule.selector))
+  assert.match(pointed?.declarations['border-color'] ?? '', /var\(--ion\)/, 'amber when pointed at')
+})
+
+test('on a narrow screen the End button is its icon alone, the size of the buttons beside it', () => {
+  const narrow = rules(css).filter((rule) => rule.selector.includes('.end-control') && rule.inside.includes('max-width:620px'))
+  const button = narrow.find((rule) => rule.selector.trim() === '.end-control')
+  assert.deepEqual([button?.declarations.width, button?.declarations.height], ['27px', '27px'])
+  const label = narrow.find((rule) => rule.selector.trim() === '.end-control span')
+  assert.equal(label?.declarations.display, 'none')
+})

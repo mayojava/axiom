@@ -3,7 +3,7 @@ import type { RecorderState } from '../hooks/useRecorder'
 import { clock } from '../lib/format'
 import { ATTACH_NAME, attachTitle, pastedPictures, PICTURE_TYPES, type Attachment } from '../lib/pictures'
 import type { VoiceChoice } from '../lib/voice/voices'
-import { listeningPlaceholder, REPLIES_NAME, repliesTitle, voiceHint, voiceLabel } from '../lib/voice/wording'
+import { END_LABEL, END_NAME, END_TITLE, listeningPlaceholder, REPLIES_NAME, repliesTitle, voiceHint, voiceLabel } from '../lib/voice/wording'
 import { Icon, type IconName } from './Icon'
 
 export type VoiceProps = {
@@ -18,6 +18,9 @@ export type VoiceProps = {
   replies: boolean // the voice replies switch
   choice: VoiceChoice // the voice that answers, or why there is none
   onReplies: () => void // flips the switch
+  talking: boolean // a voice conversation is under way: the microphone opens again after each answer
+  ending: boolean // voice is doing something that End would end; the End button shows
+  onEnd: () => void // ends it, without sending
 }
 
 export type PictureProps = {
@@ -123,6 +126,11 @@ export function Composer({ value, onChange, onSend, disabled, busy, voice, pictu
         <div className="capability-list" aria-label="Available capabilities">{TOOLS.map((tool) => <span key={tool.name}>
           <Icon name={tool.icon} />{tool.name}</span>)}</div>
         <div className="composer-actions">
+          {/* First in the row, so that nothing moves under the pointer when it appears. */}
+          {voice.ending && <button type="button" className="end-control" onClick={voice.onEnd} aria-label={END_LABEL} title={END_TITLE}>
+            <Icon name="close" />
+            <span>{END_NAME}</span>
+          </button>}
           {/* Off, the paperclip still takes a click, to say why: a disabled button could tell neither a keyboard nor a touch. */}
           <button
             type="button"
@@ -163,6 +171,6 @@ export function Composer({ value, onChange, onSend, disabled, busy, voice, pictu
     </form>
     {trouble
       ? <p className="inline-error voice-error" role="alert">{trouble}</p>
-      : <p className="composer-hint">Enter to send <span>·</span> Shift+Enter for a new line <span>·</span> {voiceHint(voice.sendsOnPause, voice.speaking)}</p>}
+      : <p className="composer-hint">Enter to send <span>·</span> Shift+Enter for a new line <span>·</span> {voiceHint(voice.sendsOnPause, voice.speaking, voice.state, voice.talking)}</p>}
   </div>
 }

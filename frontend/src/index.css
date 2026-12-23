@@ -1128,6 +1128,36 @@ button.user-picture:hover {
   border-color: var(--ion);
 }
 
+/* The End button, shown while voice is doing something: it ends that without sending anything.
+   Neutral, so that it is never taken for the live microphone; amber when pointed at. */
+.end-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 11px 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--edge) 38%, var(--void));
+  color: color-mix(in srgb, var(--dim) 55%, var(--fg));
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color .2s,background-color .2s,color .2s;
+}
+
+.end-control svg {
+  width: 13px;
+  height: 13px;
+}
+
+.end-control:hover {
+  border-color: var(--ion);
+  background: var(--glass-hi);
+  color: var(--fg);
+}
+
 .send-button {
   display: flex;
   align-items: center;
@@ -2375,6 +2405,8 @@ button.user-picture:hover {
   .message-column { padding: 17px 13px 21px; }
   .rail-action.selected::before { left: -3px; }
   .voice-chip, .replies-control, .attach-control { width: 27px; height: 27px; }
+  .end-control { width: 27px; height: 27px; padding: 0; border-radius: 50%; }
+  .end-control span { display: none; }
   .voice-soon { display: none; }
   .composer-hint { font-size: 10px; line-height: 1.6; }
 }

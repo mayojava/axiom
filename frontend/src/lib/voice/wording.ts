@@ -15,11 +15,22 @@ export function voiceLabel(state: VoiceState, seconds: number, countdown: number
   return countdown === null ? `Stop · ${clock(seconds)}` : `Sending in ${countdown}…`
 }
 
-/** The end of the hint under the composer. While Axiom speaks it says how to stop it. */
-export function voiceHint(sendsOnPause: boolean, speaking = false): string {
+/**
+ * The end of the hint under the composer. With voice at rest it says how a voice message gets
+ * sent. While voice is doing something it says what Esc does about it: `talking` is a voice
+ * conversation, in which the microphone opens again after each answer.
+ */
+export function voiceHint(sendsOnPause: boolean, speaking = false, state: VoiceState = 'idle', talking = false): string {
+  if (talking) return 'Esc ends the voice conversation'
+  if (state !== 'idle') return 'Esc stops without sending'
   if (speaking) return 'Esc stops Axiom speaking'
   return sendsOnPause ? 'Voice sends when you pause' : 'Voice records until you click Stop'
 }
+
+/** The End button: what it shows, what a screen reader calls it, and its tooltip. */
+export const END_NAME = 'End'
+export const END_LABEL = 'End voice'
+export const END_TITLE = 'End voice here. Nothing more is sent: words you have not sent yet go into the message box.'
 
 /** The composer's placeholder while recording. */
 export function listeningPlaceholder(sendsOnPause: boolean): string {
