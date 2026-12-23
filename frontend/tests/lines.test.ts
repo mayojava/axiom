@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { advance, ALL_LINES, createLines, FIRST_LINES, LINES, NO_WAIT, STILL_LINES, toolLine, type Wait } from '../src/lib/voice/lines'
+
+// What Axiom says while it works on a spoken message, and when. Times are milliseconds on a
+// clock the tests hold, so every rule is checked without waiting.
+
+type Step = [event: Parameters<typeof advance>[1], at: number]
+const SEARCH = 'Searching the web.'
+const READ = 'Reading the source.'
+const heard: Step[0] = { type: 'heard' }
+const tick: Step[0] = { type: 'tick' }
+const spoke: Step[0] = { type: 'spoke' }
+const over: Step[0] = { type: 'over' }
+const tool = (id: string, name = 'web_search'): Step[0] => ({ type: 'tool', id, name })
+const done = (id: string): Step[0] => ({ type: 'tool-over', id })
+
+/** Runs what happens through the rules. Gives back what was said and when, and the last result. */
+function run(steps: Step[], from: Wait = NO_WAIT) {
+  let wait = from
+  let last = { wait, say: null as string | null, tone: false, wakeAt: null as number | null }
+  const said: [string, number][] = []
+  for (const [event, at] of steps) {
+    last = advance(wait, event, at)
+    wait = last.wait
+    if (last.say) said.push([last.say, at])
+  }
+  return { wait, said, last }
+}
+
+test('the end of a recording gets the heard note, and nothing is said yet', () => {
+  const { said, last } = run([[heard, 1000]])
+  assert.equal(last.tone, true)
+  assert.deepEqual(said, [])
+  assert.equal(last.wakeAt, 1000 + LINES.firstMs)
+})
+
+test('only the end of a recording gets the note', () => {
+  const { last } = run([[heard, 0], [tick, 100]])
+  assert.equal(last.tone, false)
+})
+
+test('a first line is said when nothing has been said for a moment', () => {
+  assert.deepEqual(run([[heard, 1000], [tick, 1000 + LINES.firstMs - 1]]).said, [])
+  assert.deepEqual(run([[heard, 1000], [tick, 1000 + LINES.firstMs]]).said, [[FIRST_LINES[0], 2500]])
+})
+
+test('while no spoken message is being worked on, nothing is said and nothing is waited for', () => {
+  const { said, last } = run([[tool('a'), 0], [tick, 5000], [spoke, 6000], [tick, 60_000]])
+  assert.deepEqual(said, [])
+  assert.equal(last.wakeAt, null)
+  assert.equal(last.tone, false)
+})
+
+test('a tool that starts before anything was said is announced at once', () => {
+  const { said } = run([[heard, 0], [tool('a'), 900]])
+  assert.deepEqual(said, [[SEARCH, 900]])
+})
+
+test('a tool Axiom has no sentence for is not announced, and the first line still comes', () => {
+  const { said } = run([[heard, 0], [tool('a', 'something_new'), 900], [tick, LINES.firstMs]])
+  assert.deepEqual(said, [[FIRST_LINES[0], LINES.firstMs]])
+  assert.equal(toolLine('something_new'), null)
+  assert.equal(toolLine('constructor'), null)
+  assert.equal(toolLine('web_search'), SEARCH)
+})
+
+test('nothing is said while a line is in the air', () => {
+  const { said, last } = run([[heard, 0], [tick, 1500], [tool('a'), 1600], [tick, 30_000]])
+  assert.deepEqual(said, [[FIRST_LINES[0], 1500]])
+  assert.equal(last.wakeAt, null) // the end of the line is what is waited for
+})
+
+test('a new line waits for a gap after the last one ended', () => {
+  const start: Step[] = [[heard, 0], [tick, 1500], [spoke, 2500], [tool('a'), 3000]]
+  const early = run(start)
+  assert.deepEqual(early.said, [[FIRST_LINES[0], 1500]])
+  assert.equal(early.last.wakeAt, 2500 + LINES.gapMs)
+  assert.equal(run([...start, [tick, 2500 + LINES.gapMs - 1]]).said.length, 1)
+  assert.deepEqual(run([...start, [tick, 2500 + LINES.gapMs]]).said[1], [SEARCH, 5500])
+})
+
+test('a tool that came and went inside the gap is not mentioned', () => {
+  const { said, last } = run([[heard, 0], [tick, 1500], [spoke, 2500], [tool('a'), 3000], [done('a'), 4000], [tick, 5500]])
+  assert.deepEqual(said, [[FIRST_LINES[0], 1500]])
+  assert.equal(last.wakeAt, 2500 + LINES.stillMs)
+})
+
+test('three searches in a row are announced once', () => {
+  const { said } = run([
+    [heard, 0], [tool('a'), 2000], [spoke, 3000], [done('a'), 4000],
+    [tool('b'), 4100], [tick, 6000], [done('b'), 7000],
+    [tool('c'), 7100], [tick, 9000],
+  ])
+  assert.deepEqual(said, [[SEARCH, 2000]])
+})
+
+test('a tool that was announced is not announced again, however long it runs', () => {
+  const { said } = run([[heard, 0], [tool('a'), 2000], [spoke, 3000], [tick, 13_000], [spoke, 14_000], [tick, 17_000], [tick, 20_000]])
+  assert.deepEqual(said, [[SEARCH, 2000], [STILL_LINES[0], 13_000]])
+})
+
+test('a different tool is announced once the gap allows, the latest one started first', () => {
+  const { said } = run([
+    [heard, 0], [tool('a'), 2000], [spoke, 3000],
+    [tool('b', 'read_page'), 3500], [tool('c', 'run_python'), 3600], [tick, 6000],
+  ])
+  assert.deepEqual(said, [[SEARCH, 2000], ['Running your code.', 6000]])
+})
+
+test('after a long quiet stretch Axiom says it is still working, with a different line each time', () => {
+  const steps: Step[] = [[heard, 0], [tick, 1500], [spoke, 2500]]
+  assert.equal(run([...steps, [tick, 2500 + LINES.stillMs - 1]]).said.length, 1)
+  const { said } = run([...steps, [tick, 12_500], [spoke, 13_500], [tick, 23_500], [spoke, 24_500], [tick, 34_500], [spoke, 35_500], [tick, 45_500]])
+  assert.deepEqual(said.slice(1), [[STILL_LINES[0], 12_500], [STILL_LINES[1], 23_500], [STILL_LINES[2], 34_500], [STILL_LINES[0], 45_500]])
+})
+
+test('a tool line is preferred to a still-working line that is due at the same moment', () => {
+  const { said } = run([[heard, 0], [tick, 1500], [spoke, 2500], [{ type: 'asking', id: 'q' }, 2600], [tool('a'), 2700], [{ type: 'allowed', id: 'q' }, 2800], [tick, 30_000]])
+  assert.deepEqual(said[1], [SEARCH, 30_000])
+})
+
+test('the first lines take turns from one spoken message to the next', () => {
+  let wait = NO_WAIT
+  const firsts: string[] = []
+  for (let message = 0; message < FIRST_LINES.length + 1; message++) {
+    const turn = run([[heard, 0], [tick, 1500], [spoke, 2500], [over, 3000]], wait)
+    wait = turn.wait
+    firsts.push(turn.said[0][0])
+  }
+  assert.deepEqual(firsts, [...FIRST_LINES, FIRST_LINES[0]])
+})
+
+test('no line is said while Axiom waits to be allowed something', () => {
+  const { said, last } = run([[heard, 0], [{ type: 'asking', id: 'q' }, 1000], [tick, 1500], [tool('a'), 2000], [tick, 20_000]])
+  assert.deepEqual(said, [])
+  assert.equal(last.wakeAt, null)
+})
+
+test('once it is allowed, the lines go on after a gap, as after any speech', () => {
+  const steps: Step[] = [[heard, 0], [{ type: 'asking', id: 'q' }, 1000], [tool('a'), 2000], [{ type: 'allowed', id: 'q' }, 8000]]
+  const { said, last } = run(steps)
+  assert.deepEqual(said, [])
+  assert.equal(last.wakeAt, 8000 + LINES.gapMs)
+  assert.deepEqual(run([...steps, [tick, 11_000]]).said, [[SEARCH, 11_000]])
+  // With no tool to name, it is the still-working line, and only after the long stretch.
+  const plain = run([[heard, 0], [{ type: 'asking', id: 'q' }, 1000], [{ type: 'allowed', id: 'q' }, 8000], [tick, 11_000]])
+  assert.deepEqual(plain.said, [])
+  assert.equal(plain.last.wakeAt, 8000 + LINES.stillMs)
+})
+
+test('when the wait is over nothing more is said, and the end of a line in the air starts nothing', () => {
+  const { said, last, wait } = run([[heard, 0], [tick, 1500], [over, 1800], [spoke, 2500], [tool('a'), 2600], [tick, 60_000]])
+  assert.deepEqual(said, [[FIRST_LINES[0], 1500]])
+  assert.equal(last.wakeAt, null)
+  assert.equal(wait.on, false)
+})
+
+test('a new spoken message starts afresh: the tools of the last one are forgotten', () => {
+  const { said } = run([[heard, 0], [tool('a'), 100], [spoke, 900], [over, 1000], [heard, 5000], [tick, 5100], [tick, 6500]])
+  assert.deepEqual(said, [[SEARCH, 100], [FIRST_LINES[0], 6500]])
+})
+
+test('every line there is can be kept ready: no line is missing and none is listed twice', () => {
+  for (const line of [...FIRST_LINES, ...STILL_LINES, SEARCH, READ, 'Transcribing your recording.']) assert.ok(ALL_LINES.includes(line), line)
+  assert.equal(new Set(ALL_LINES).size, ALL_LINES.length)
+  for (const line of ALL_LINES) assert.match(line, /^[A-Z].{3,40}\.$/) // short, and a sentence
+})
+
+// ---------- the runner: the rules with a clock, a voice and a note ----------
+
+function clock() {
+  const state = { now: 0, said: [] as string[], tones: 0, ends: [] as (() => void)[], timers: [] as { at: number; run: () => void; off: boolean }[] }
+  const lines = createLines({
+    say: (line) => {
+      state.said.push(line)
+      return new Promise<void>((resolve) => state.ends.push(resolve))
+    },
+    tone: () => void state.tones++,
+    now: () => state.now,
+    later: (run, ms) => {
+      const timer = { at: state.now + ms, run, off: false }
+      state.timers.push(timer)
+      return () => void (timer.off = true)
+    },
+  })
+  /** Moves the clock on, ringing every timer that comes due on the way. */
+  const to = async (at: number) => {
+    for (;;) {
+      const next = state.timers.filter((timer) => !timer.off && timer.at <= at).sort((a, b) => a.at - b.at)[0]
+      if (!next) break
+      next.off = true
+      state.now = Math.max(state.now, next.at)
+      next.run()
+    }
+    state.now = at
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  /** The line in the air ends. */
+  const end = async (index = state.ends.length - 1) => {
+    state.ends[index]()
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  return { state, lines, to, end }
+}
+
+test('the runner plays the note, says each line when it comes due, and counts quiet from the end of the line', async () => {
+  const { state, lines, to, end } = clock()
+  lines.tell({ type: 'heard' })
+  assert.equal(state.tones, 1)
+  await to(1499)
+  assert.deepEqual(state.said, [])
+  await to(1500)
+  assert.deepEqual(state.said, [FIRST_LINES[0]])
+  await to(2600)
+  await end()
+  await to(2600 + LINES.stillMs - 1)
+  assert.equal(state.said.length, 1)
+  await to(2600 + LINES.stillMs)
+  assert.deepEqual(state.said, [FIRST_LINES[0], STILL_LINES[0]])
+})
+
+test('the runner says a tool’s line as the tool starts', async () => {
+  const { state, lines, to } = clock()
+  lines.tell({ type: 'heard' })
+  await to(800)
+  lines.tell({ type: 'tool', id: 'a', name: 'web_search' })
+  assert.deepEqual(state.said, [SEARCH])
+})
+
+test('when the wait is over the runner’s clock is stopped', async () => {
+  const { state, lines, to } = clock()
+  lines.tell({ type: 'heard' })
+  lines.tell({ type: 'over' })
+  await to(60_000)
+  assert.deepEqual(state.said, [])
+  assert.equal(state.timers.filter((timer) => !timer.off).length, 0)
+})
+
+test('the end of a line from an earlier message does not count for the next one', async () => {
+  const { state, lines, to, end } = clock()
+  lines.tell({ type: 'heard' })
+  await to(1500) // "One moment." is in the air
+  lines.tell({ type: 'over' })
+  await to(5000)
+  lines.tell({ type: 'heard' })
+  await to(6500) // the next message's first line
+  assert.deepEqual(state.said, [FIRST_LINES[0], FIRST_LINES[1]])
+  await end(0) // the old line ends only now
+  await to(6500 + LINES.stillMs + 5000)
+  assert.equal(state.said.length, 2) // the new line is still in the air: nothing was said over it
+})
+
+test('a voice or a note that breaks does not stop the runner', async () => {
+  const said: string[] = []
+  let now = 0
+  const timers: (() => void)[] = []
+  const lines = createLines({
+    say: (line) => {
+      said.push(line)
+      return Promise.reject(new Error('no voice'))
+    },
+    tone: () => {
+      throw new Error('no sound')
+    },
+    now: () => now,
+    later: (run) => {
+      timers.push(run)
+      return () => {}
+    },
+  })
+  lines.tell({ type: 'heard' })
+  now = 1500
+  timers.shift()?.()
+  await new Promise((resolve) => setImmediate(resolve))
+  now = 1500 + LINES.stillMs
+  timers.at(-1)?.()
+  assert.deepEqual(said, [FIRST_LINES[0], STILL_LINES[0]])
+})

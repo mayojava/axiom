@@ -31,7 +31,8 @@ export type Presence = {
   subject: string // what the running tool is acting on; '' when there is nothing to name
 }
 
-const ACTIVITY: Record<string, string> = {
+// What the screen shows while each tool runs. Axiom also says it aloud, in a turn you spoke (lib/voice/lines.ts).
+export const ACTIVITY: Record<string, string> = {
   web_search: 'Searching the web.',
   read_page: 'Reading the source.',
   live_scores: 'Checking scores and results.',
