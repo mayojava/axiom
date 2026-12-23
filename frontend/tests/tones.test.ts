@@ -144,3 +144,19 @@ test('a tone that cannot be played is skipped, at once and without an error', as
   const a = audio('no oscillator')
   assert.equal(await settled(playTone(a.context, 'falling')), true)
 })
+
+test('the heard note is one short note, the one both other cues begin with', () => {
+  assert.deepEqual(toneNotes('heard'), [{ hz: 587, atMs: 0, ms: TONE.noteMs }])
+  assert.equal(toneMs('heard'), TONE.noteMs)
+  assert.equal(toneNotes('rising')[0].hz, 587)
+  assert.equal(toneNotes('falling')[0].hz, 587)
+})
+
+test('the heard note plays like the others: one oscillator, over when it ends', async () => {
+  const { context, oscillators } = audio()
+  const played = playTone(context as unknown as AudioContext, 'heard')
+  assert.equal(oscillators.length, 1)
+  assert.equal(oscillators[0].hz, 587)
+  oscillators[0].onended?.()
+  await played
+})

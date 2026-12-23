@@ -1,12 +1,13 @@
-// The two cues of a voice conversation: a rising tone just before the microphone opens again,
-// and a falling tone when a conversation ends by itself. The page makes them with the
+// The cues of voice: a rising tone just before the microphone opens again, a falling tone when
+// a conversation ends by itself, and one soft note, "heard", when a recording you made has ended
+// and is on its way to be answered aloud. The page makes them with the
 // browser's oscillators, so there are no sound files. They are short and quiet.
 // No React in here; the browser's audio is handed in (see frontend/tests/tones.test.ts).
 
-export type Tone = 'rising' | 'falling'
+export type Tone = 'rising' | 'falling' | 'heard'
 
 export const TONE = {
-  noteMs: 80, // each tone is two notes of this length
+  noteMs: 80, // how long a note is: the rising and the falling tone are two of them, heard is one
   gain: 0.05, // of full volume: a cue, not an alarm
   edgeMs: 10, // a note fades in and out over this long, so that it does not click
   graceMs: 100, // how long after its end a tone is given up on, if the browser does not report the end
@@ -14,6 +15,7 @@ export const TONE = {
 
 /** The notes of a tone: the pitch of each, when it starts and how long it lasts. */
 export function toneNotes(kind: Tone): { hz: number; atMs: number; ms: number }[] {
+  if (kind === 'heard') return [{ hz: 587, atMs: 0, ms: TONE.noteMs }] // D5, the note both others begin with
   const [first, second] = kind === 'rising' ? [587, 880] : [587, 392] // D5 up to A5, or down to G4
   return [
     { hz: first, atMs: 0, ms: TONE.noteMs },

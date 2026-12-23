@@ -477,3 +477,264 @@ test('after the speaker is put away there are no tones', async () => {
   assert.equal(await over(r.speaker.tone('rising')), true)
   assert.equal(r.contexts.length, 0)
 })
+
+// ---------- lines: the short things Axiom says while it works ----------
+
+const LINE = 'One moment.'
+/** A rig whose speaker has these lines kept ready. */
+async function kept(lines: string[] = [LINE], options: Options = {}) {
+  const r = rig(options)
+  r.speaker.prepare(lines, KOKORO)
+  for (let turn = 0; turn <= lines.length; turn++) await settle()
+  return r
+}
+
+test('the lines are fetched ahead, each once and one at a time', async () => {
+  const waiting: ((sound: ArrayBuffer) => void)[] = []
+  const r = rig({ fetch: () => new Promise<ArrayBuffer>((resolve) => waiting.push(resolve)) })
+  r.speaker.prepare(['One moment.', 'On it.'], KOKORO)
+  await settle()
+  assert.deepEqual(r.fetched.map((asked) => asked.text), ['One moment.'], 'the second waits for the first')
+  waiting[0](bytes('One moment.'))
+  await settle()
+  assert.deepEqual(r.fetched.map((asked) => asked.text), ['One moment.', 'On it.'])
+  waiting[1](bytes('On it.'))
+  await settle()
+  r.speaker.prepare(['One moment.', 'On it.'], KOKORO)
+  await settle()
+  assert.equal(r.fetched.length, 2, 'what is kept is not asked for again')
+  assert.equal(r.contexts.length, 0, 'keeping lines ready makes no sound and wakes no audio')
+})
+
+test('only Kokoro needs its lines fetched', async () => {
+  const r = rig()
+  r.speaker.prepare([LINE], SAMANTHA)
+  r.speaker.prepare([LINE], { kind: 'none', reason: 'No voice.' })
+  await settle()
+  assert.deepEqual(r.fetched, [])
+})
+
+test('a kept line is said at once, without asking the voice server', async () => {
+  const r = await kept()
+  r.speaker.prime()
+  const said = r.speaker.line(LINE, KOKORO)
+  await settle()
+  const [source] = r.sources()
+  assert.deepEqual([source.buffer, source.started], [{ clip: LINE }, true])
+  assert.equal(r.fetched.length, 1, 'only the fetch that kept it')
+  source.end()
+  assert.equal(await said, 'said')
+})
+
+test('a line can be said again and again from the one kept clip', async () => {
+  const r = await kept()
+  for (const index of [0, 1, 2]) {
+    const said = r.speaker.line(LINE, KOKORO)
+    await settle()
+    r.sources()[index].end()
+    assert.equal(await said, 'said')
+  }
+  assert.equal(r.fetched.length, 1)
+})
+
+test('the level moves with a line, and falls to nothing when it ends', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const r = rig({ loud: 0.1 })
+  r.speaker.prepare([LINE], KOKORO)
+  await settle()
+  await settle()
+  const said = r.speaker.line(LINE, KOKORO)
+  await settle()
+  mock.timers.tick(50)
+  assert.ok(r.levels.at(-1)! > 0)
+  r.sources()[0].end()
+  await said
+  assert.equal(r.levels.at(-1), 0)
+})
+
+test('a line that is not kept is skipped: it is never waited for', async () => {
+  const r = await kept()
+  assert.equal(await r.speaker.line('On it.', KOKORO), 'skipped')
+  assert.equal(await r.speaker.line(LINE, { kind: 'kokoro', name: 'another_voice' }), 'skipped', 'kept for another voice is not kept')
+  assert.equal(r.fetched.length, 1)
+  assert.deepEqual(r.sources(), [])
+})
+
+test('with no voice, or sound the browser has not let start, a line is skipped', async () => {
+  const none = await kept()
+  assert.equal(await none.speaker.line(LINE, { kind: 'none', reason: 'No voice.' }), 'skipped')
+  const asleep = await kept([LINE], { state: 'suspended', resumes: false })
+  assert.equal(await asleep.speaker.line(LINE, KOKORO), 'skipped')
+  assert.deepEqual(asleep.sources(), [])
+  const deaf = await kept([LINE], { audio: false })
+  assert.equal(await deaf.speaker.line(LINE, KOKORO), 'skipped')
+})
+
+test('a kept clip the browser cannot play is skipped, and fetched again the next time lines are made ready', async () => {
+  let bad = true
+  const r = rig({ fetch: (text) => bytes(bad ? 'not sound' : text) })
+  r.speaker.prepare([LINE], KOKORO)
+  await settle()
+  await settle()
+  assert.equal(await r.speaker.line(LINE, KOKORO), 'skipped')
+  bad = false
+  r.speaker.prepare([LINE], KOKORO)
+  await settle()
+  await settle()
+  assert.equal(r.fetched.length, 2)
+  const said = r.speaker.line(LINE, KOKORO)
+  await settle()
+  r.sources()[0].end()
+  assert.equal(await said, 'said')
+})
+
+test('a line the voice server cannot make is passed over, and asked for again next time', async () => {
+  let down = true
+  const r = rig({ fetch: (text) => (down && text === LINE ? Promise.reject(new Error('Kokoro is not ready.')) : bytes(text)) })
+  r.speaker.prepare([LINE, 'On it.'], KOKORO)
+  await settle()
+  await settle()
+  await settle()
+  assert.deepEqual(r.fetched.map((asked) => asked.text), [LINE, 'On it.'], 'the others are still fetched')
+  assert.equal(await r.speaker.line(LINE, KOKORO), 'skipped')
+  down = false
+  r.speaker.prepare([LINE, 'On it.'], KOKORO)
+  await settle()
+  await settle()
+  assert.deepEqual(r.fetched.map((asked) => asked.text), [LINE, 'On it.', LINE])
+})
+
+test('one line at a time: a second line while one is in the air is skipped', async () => {
+  const r = await kept([LINE, 'On it.'])
+  const first = r.speaker.line(LINE, KOKORO)
+  await settle()
+  assert.equal(await r.speaker.line('On it.', KOKORO), 'skipped')
+  assert.equal(r.sources().length, 1)
+  assert.equal(r.sources()[0].stopped, false)
+  r.sources()[0].end()
+  assert.equal(await first, 'said')
+})
+
+test('no line is said while an answer is being said or made ready', async () => {
+  const r = await kept([LINE], { fetch: (text) => (text === LINE ? bytes(text) : never()) })
+  const answer = r.speaker.say('The answer.', KOKORO) // still being fetched
+  await settle()
+  assert.equal(await r.speaker.line(LINE, KOKORO), 'skipped')
+  assert.deepEqual(r.sources(), [])
+  r.speaker.stop()
+  assert.equal(await answer, 'stopped')
+})
+
+test('an answer does not cut a line: it is made ready meanwhile and starts when the line has ended', async () => {
+  const r = await kept()
+  const line = r.speaker.line(LINE, KOKORO)
+  await settle()
+  const answer = r.speaker.say('The answer.', KOKORO)
+  await settle()
+  assert.equal(r.sources()[0].stopped, false, 'the line plays on')
+  assert.deepEqual(r.fetched.map((asked) => asked.text), [LINE, 'The answer.'], 'the answer is fetched while the line plays')
+  assert.equal(r.sources().length, 1, 'and is not played over it')
+  r.sources()[0].end()
+  assert.equal(await line, 'said')
+  await settle()
+  assert.deepEqual([r.sources()[1].buffer, r.sources()[1].started], [{ clip: 'The answer.' }, true])
+  r.sources()[1].end()
+  assert.equal(await answer, 'finished')
+})
+
+test('stopping cuts a line at once, and the answer that was waiting for it', async () => {
+  const r = await kept()
+  const line = r.speaker.line(LINE, KOKORO)
+  await settle()
+  const answer = r.speaker.say('The answer.', KOKORO)
+  await settle()
+  r.speaker.stop()
+  assert.equal(r.sources()[0].stopped, true)
+  assert.equal(await line, 'stopped')
+  assert.equal(await answer, 'stopped')
+  await settle()
+  assert.equal(r.sources().length, 1, 'the answer never sounds')
+  assert.equal(r.levels.at(-1), 0)
+})
+
+test('stopping only the answer leaves a line to finish', async () => {
+  const r = await kept()
+  const line = r.speaker.line(LINE, KOKORO)
+  await settle()
+  const answer = r.speaker.say('The answer.', KOKORO)
+  await settle()
+  r.speaker.stopAnswer()
+  assert.equal(await answer, 'stopped')
+  assert.equal(r.sources()[0].stopped, false)
+  r.sources()[0].end()
+  assert.equal(await line, 'said')
+  await settle()
+  assert.equal(r.sources().length, 1)
+})
+
+test('stopping only the answer cuts an answer that is being said', async () => {
+  const r = rig()
+  const answer = r.speaker.say('The answer.', KOKORO)
+  await settle()
+  r.speaker.stopAnswer()
+  assert.equal(r.sources()[0].stopped, true)
+  assert.equal(await answer, 'stopped')
+})
+
+test('after an answer, lines are said again', async () => {
+  const r = await kept()
+  const answer = r.speaker.say('The answer.', KOKORO)
+  await settle()
+  r.sources()[0].end()
+  await answer
+  const line = r.speaker.line(LINE, KOKORO)
+  await settle()
+  r.sources()[1].end()
+  assert.equal(await line, 'said')
+})
+
+test('the Mac’s own voice says a line with nothing kept, and an answer waits for it too', async () => {
+  const r = rig()
+  const line = r.speaker.line(LINE, SAMANTHA)
+  await settle()
+  assert.deepEqual([r.spoken[0].text, r.spoken[0].voice?.name], [LINE, 'Samantha'])
+  const answer = r.speaker.say('The answer.', SAMANTHA)
+  await settle()
+  assert.equal(r.spoken.length, 1, 'the answer waits')
+  assert.equal(r.cancels(), 0, 'and cuts nothing')
+  r.spoken[0].onend!()
+  assert.equal(await line, 'said')
+  await settle()
+  assert.equal(r.spoken[1].text, 'The answer.')
+  r.spoken[1].onend!()
+  assert.equal(await answer, 'finished')
+  assert.deepEqual(r.fetched, [])
+})
+
+test('a line the Mac’s own voice cannot say is skipped, not reported', async () => {
+  const r = rig()
+  const line = r.speaker.line(LINE, SAMANTHA)
+  await settle()
+  r.spoken[0].onerror!({ error: 'synthesis-failed' })
+  assert.equal(await line, 'skipped')
+  assert.equal(await rig({ synth: false }).speaker.line(LINE, SAMANTHA), 'skipped')
+})
+
+test('the heard note plays on the speaker’s audio like the other cues', async () => {
+  const r = rig()
+  const toned = r.speaker.tone('heard')
+  const notes = r.contexts[0].notes
+  assert.deepEqual(notes.map((note) => note.frequency.value), [587])
+  notes[0].onended?.()
+  assert.equal(await over(toned), true)
+})
+
+test('after the speaker is put away no line is said, and lines on their way are given up', async () => {
+  const r = rig({ fetch: never })
+  r.speaker.prepare([LINE], KOKORO)
+  await settle()
+  r.speaker.dispose()
+  assert.equal(r.fetched[0].signal.aborted, true)
+  assert.equal(await r.speaker.line(LINE, KOKORO), 'skipped')
+  assert.equal(await r.speaker.line(LINE, SAMANTHA), 'skipped')
+})

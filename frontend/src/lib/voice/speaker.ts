@@ -46,11 +46,27 @@ export type Speaker = {
   /**
    * Says the text with the chosen voice. Resolves 'finished' once the last word has sounded and
    * 'stopped' when it was cut short. Rejects with the reason when it can't be said; nothing
-   * more is said then. Saying something new stops what was being said.
+   * more is said then. Saying something new stops what was being said, but not a line: the
+   * answer is made ready while the line plays, and starts when the line has ended.
    */
   say(text: string, choice: VoiceChoice): Promise<'finished' | 'stopped'>
-  /** Cuts the sound at once and gives up what was on its way. */
+  /**
+   * Keeps these lines ready to be said at once. Only Kokoro needs it: each line not kept yet is
+   * fetched from the voice server, one at a time. One that cannot be fetched is passed over,
+   * and asked for again the next time. It makes no sound and reports nothing.
+   */
+  prepare(lines: readonly string[], choice: VoiceChoice): void
+  /**
+   * Says one short line while Axiom works (lib/voice/lines.ts). It is never waited for and never
+   * fails: 'said' when it has sounded, 'stopped' when it was cut, and 'skipped' when it could
+   * not be said right now: no voice, no kept clip, sound not started, an answer being said or
+   * made ready, or another line in the air.
+   */
+  line(text: string, choice: VoiceChoice): Promise<'said' | 'skipped' | 'stopped'>
+  /** Cuts the sound at once and gives up what was on its way: an answer, and a line. */
   stop(): void
+  /** Cuts an answer and gives up what was on its way, and leaves a line to finish. */
+  stopAnswer(): void
   /**
    * Plays a short cue and resolves when it is over. It is not Axiom's voice: it does not stop
    * what is being said, stop() does not cut it, and the level does not move with it. Where
@@ -83,6 +99,12 @@ export function createSpeaker({ fetchSpeech, onLevel }: SpeakerParts, browser: B
   let meter: ReturnType<typeof setInterval> | undefined
   let current: AbortController | undefined // what is being said now
   let held: SpeechSynthesisUtterance | undefined // kept, or some browsers drop it before it ends
+  let aside: { cut: AbortController; ended: Promise<void> } | undefined // the line in the air
+  // The lines kept ready, by voice and text: as the voice server sent them, then as sound once played.
+  const kept = new Map<string, { bytes: ArrayBuffer; clip?: AudioBuffer }>()
+  const keyOf = (voice: string, text: string) => `${voice}\n${text}`
+  let keeping: Promise<void> = Promise.resolve() // the fetches, one after another
+  const away = new AbortController() // gives up the fetches when the speaker is put away
   let disposed = false
 
   const report = (level: number) => {
@@ -219,16 +241,89 @@ export function createSpeaker({ fetchSpeech, onLevel }: SpeakerParts, browser: B
       }),
   })
 
-  const stop = () => {
+  const stopAnswer = () => {
     if (!current) return
     const stopped = current
     current = undefined
     stopped.abort()
-    quiet()
+    if (!aside) quiet() // a line that plays on keeps the level
+  }
+
+  const stop = () => {
+    const line = aside
+    aside = undefined
+    line?.cut.abort()
+    if (current) stopAnswer()
+    else if (line) quiet()
+  }
+
+  /** The same player, whose sound waits for a line in the air to end. Stopping does not wait. */
+  const afterLine = <T>(player: Player<T>): Player<T> => ({
+    fetch: player.fetch,
+    play: async (clip, signal) => {
+      const line = aside
+      if (line && !signal.aborted) {
+        await Promise.race([line.ended, new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))])
+      }
+      if (signal.aborted) return // stopped while it waited: it never sounds
+      return player.play(clip, signal)
+    },
+  })
+
+  const line = async (text: string, choice: VoiceChoice): Promise<'said' | 'skipped' | 'stopped'> => {
+    if (disposed || current || aside || choice.kind === 'none') return 'skipped'
+    const cut = new AbortController()
+    let release = () => {}
+    const mine = { cut, ended: new Promise<void>((resolve) => (release = resolve)) }
+    const key = choice.kind === 'kokoro' ? keyOf(choice.name, text) : ''
+    try {
+      if (choice.kind === 'kokoro') {
+        const have = kept.get(key)
+        const made = have ? audio() : undefined
+        if (!have || !made || made.context.state !== 'running') return 'skipped'
+        aside = mine
+        // Sound is made from a copy: the browser takes the bytes it is given.
+        have.clip ??= await decode(made.context, have.bytes.slice(0))
+        if (cut.signal.aborted) return 'stopped'
+        if (!current) watch(made.analyser)
+        await kokoro(made).play(have.clip, cut.signal)
+      } else {
+        if (!browser.synth || !browser.Utterance) return 'skipped'
+        aside = mine
+        report(STEADY)
+        await own(browser.synth, browser.Utterance, choice.voiceURI).play(text, cut.signal)
+      }
+      return cut.signal.aborted ? 'stopped' : 'said'
+    } catch {
+      kept.delete(key) // a clip that cannot be played is fetched afresh next time
+      return cut.signal.aborted ? 'stopped' : 'skipped'
+    } finally {
+      if (aside === mine) {
+        aside = undefined
+        if (!current) quiet()
+      }
+      release()
+    }
+  }
+
+  const prepare = (lines: readonly string[], choice: VoiceChoice) => {
+    if (disposed || choice.kind !== 'kokoro') return
+    const voice = choice.name
+    keeping = keeping.then(async () => {
+      for (const text of lines) {
+        if (disposed) return
+        if (kept.has(keyOf(voice, text))) continue
+        try {
+          kept.set(keyOf(voice, text), { bytes: await fetchSpeech(text, away.signal) })
+        } catch {
+          // Passed over: it is asked for again the next time lines are made ready.
+        }
+      }
+    })
   }
 
   const say = async (text: string, choice: VoiceChoice): Promise<'finished' | 'stopped'> => {
-    stop() // one voice at a time
+    stopAnswer() // one answer at a time
     if (disposed) return 'stopped'
     const parts = sentences(text)
     if (parts.length === 0) return 'finished'
@@ -241,11 +336,11 @@ export function createSpeaker({ fetchSpeech, onLevel }: SpeakerParts, browser: B
         const made = await awake()
         if (mine.signal.aborted) return 'stopped'
         watch(made.analyser)
-        return await sayInOrder(parts, kokoro(made), mine.signal)
+        return await sayInOrder(parts, afterLine(kokoro(made)), mine.signal)
       }
       if (!browser.synth || !browser.Utterance) throw new Error('This browser can’t speak with this Mac’s own voice.')
       report(STEADY)
-      return await sayInOrder(parts, own(browser.synth, browser.Utterance, choice.voiceURI), mine.signal)
+      return await sayInOrder(parts, afterLine(own(browser.synth, browser.Utterance, choice.voiceURI)), mine.signal)
     } catch (error) {
       mine.abort() // gives up the sentence that was on its way
       throw error instanceof Error ? error : new Error('Axiom couldn’t speak.')
@@ -253,7 +348,7 @@ export function createSpeaker({ fetchSpeech, onLevel }: SpeakerParts, browser: B
       // Unless it was stopped or replaced meanwhile: then the level is no longer this one's to end.
       if (current === mine) {
         current = undefined
-        quiet()
+        if (!aside) quiet()
       }
     }
   }
@@ -268,7 +363,10 @@ export function createSpeaker({ fetchSpeech, onLevel }: SpeakerParts, browser: B
       }
     },
     say,
+    prepare,
+    line,
     stop,
+    stopAnswer,
     tone(kind) {
       try {
         const made = audio()
@@ -282,6 +380,8 @@ export function createSpeaker({ fetchSpeech, onLevel }: SpeakerParts, browser: B
     dispose() {
       stop()
       disposed = true
+      away.abort()
+      kept.clear()
       try {
         sound?.context.close().catch(() => {})
       } catch {
