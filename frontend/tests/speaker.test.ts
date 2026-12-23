@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, mock, test } from 'node:test'
-import { createSpeaker, type Browser } from '../src/lib/voice/speaker'
+import { createSpeaker, LINE_MOST, type Browser } from '../src/lib/voice/speaker'
 import type { VoiceChoice } from '../src/lib/voice/voices'
 
 // The speaker is the page's only code that makes sound. Here the browser's audio and its own
@@ -737,4 +737,52 @@ test('after the speaker is put away no line is said, and lines on their way are 
   assert.equal(r.fetched[0].signal.aborted, true)
   assert.equal(await r.speaker.line(LINE, KOKORO), 'skipped')
   assert.equal(await r.speaker.line(LINE, SAMANTHA), 'skipped')
+})
+
+test('a line whose end the browser never reports is given up on, and the answer behind it is said', async () => {
+  const r = await kept()
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const line = r.speaker.line(LINE, KOKORO)
+  await settle()
+  const answer = r.speaker.say('The answer.', KOKORO)
+  await settle()
+  mock.timers.tick(LINE_MOST - 1)
+  await settle()
+  assert.equal(r.sources().length, 1, 'until then the answer waits')
+  mock.timers.tick(1)
+  assert.equal(await line, 'stopped')
+  await settle()
+  assert.deepEqual([r.sources()[1].buffer, r.sources()[1].started], [{ clip: 'The answer.' }, true])
+  r.sources()[1].end()
+  assert.equal(await answer, 'finished')
+})
+
+test('the Mac’s own voice is given up on in the same way, so an answer never waits long for a line', async () => {
+  const r = rig()
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const line = r.speaker.line(LINE, SAMANTHA)
+  await settle()
+  const answer = r.speaker.say('The answer.', SAMANTHA)
+  await settle()
+  mock.timers.tick(LINE_MOST)
+  assert.equal(await line, 'stopped')
+  await settle()
+  assert.equal(r.spoken.at(-1)?.text, 'The answer.')
+  r.spoken.at(-1)!.onend!()
+  assert.equal(await answer, 'finished')
+})
+
+test('a line that ends in time is not touched by the limit', async () => {
+  const r = await kept()
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const line = r.speaker.line(LINE, KOKORO)
+  await settle()
+  r.sources()[0].end()
+  assert.equal(await line, 'said')
+  mock.timers.tick(LINE_MOST * 2)
+  const again = r.speaker.line(LINE, KOKORO)
+  await settle()
+  assert.equal(r.sources()[1].stopped, false)
+  r.sources()[1].end()
+  assert.equal(await again, 'said')
 })

@@ -18,6 +18,8 @@ import type { VoiceChoice } from './voices'
 const TICK = 50 // ms between readings of Axiom's voice
 const STEADY = 0.25 // the level while the Mac's own voice speaks
 const WAKE = 1500 // ms the browser gets to let sound start
+/** No line is this long, in ms. One that has not ended by then is given up on, so that an answer never waits behind it. */
+export const LINE_MOST = 5000
 const END_WAIT = 10_000 // ms, plus END_WAIT_EACH for every character: how long the Mac's own voice
 const END_WAIT_EACH = 120 // gets to report that a sentence has ended, before it is given up on
 
@@ -276,6 +278,8 @@ export function createSpeaker({ fetchSpeech, onLevel }: SpeakerParts, browser: B
     let release = () => {}
     const mine = { cut, ended: new Promise<void>((resolve) => (release = resolve)) }
     const key = choice.kind === 'kokoro' ? keyOf(choice.name, text) : ''
+    // The end of a line is the browser's to report. If it never does, the clock decides.
+    const limit = setTimeout(() => cut.abort(), LINE_MOST)
     try {
       if (choice.kind === 'kokoro') {
         const have = kept.get(key)
@@ -298,6 +302,7 @@ export function createSpeaker({ fetchSpeech, onLevel }: SpeakerParts, browser: B
       kept.delete(key) // a clip that cannot be played is fetched afresh next time
       return cut.signal.aborted ? 'stopped' : 'skipped'
     } finally {
+      clearTimeout(limit)
       if (aside === mine) {
         aside = undefined
         if (!current) quiet()
