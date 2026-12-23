@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { connectionEvent, decide, NO_TALK, TALK, voiceBusy, type Action, type Facts, type Talk, type TalkEvent } from '../src/lib/voice/talk'
+import { connectionEvent, decide, NO_TALK, sendWaits, TALK, voiceBusy, type Action, type Facts, type Talk, type TalkEvent } from '../src/lib/voice/talk'
 
 // The rules of a voice conversation: what happens next after each thing that can happen.
 // There is no browser here. `facts` is what the page knows at that moment.
@@ -300,4 +300,17 @@ test('the rules never change what they are given', () => {
   const given = Object.freeze({ ...RECORDING })
   decide(talk, given, { type: 'end' })
   assert.deepEqual(talk, REOPENED)
+})
+
+// ---------- the Send button ----------
+
+test('Send waits for a recording you started yourself: that recording is the message', () => {
+  assert.equal(sendWaits(false, 'recording'), true)
+  assert.equal(sendWaits(false, 'processing'), true)
+  assert.equal(sendWaits(false, 'transcribing'), true)
+  assert.equal(sendWaits(false, 'idle'), false)
+})
+
+test('in a conversation Send never waits for the microphone: it opens by itself, and a typed message ends the conversation', () => {
+  for (const state of ['idle', 'recording', 'processing', 'transcribing'] as const) assert.equal(sendWaits(true, state), false, state)
 })

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import type { RecorderState } from '../hooks/useRecorder'
 import { clock } from '../lib/format'
 import { ATTACH_NAME, attachTitle, pastedPictures, PICTURE_TYPES, type Attachment } from '../lib/pictures'
+import { sendWaits } from '../lib/voice/talk'
 import type { VoiceChoice } from '../lib/voice/voices'
 import { END_LABEL, END_NAME, END_TITLE, listeningPlaceholder, REPLIES_NAME, repliesTitle, voiceHint, voiceLabel } from '../lib/voice/wording'
 import { Icon, type IconName } from './Icon'
@@ -162,7 +163,7 @@ export function Composer({ value, onChange, onSend, disabled, busy, voice, pictu
             <span className={`voice-chip ${voice.available || recording ? '' : 'off'}`} aria-hidden="true"><Icon name="mic" /></span>
             <span>{voiceLabel(voice.state, voice.seconds, voice.countdown, interrupts)}{!voice.available && !recording && !working && <span className="voice-soon"> · offline</span>}</span>
           </button>
-          <button type="submit" disabled={disabled || busy || recording || working || pictures.sending || !(value.trim() || pictures.held.length > 0)} className="send-button">
+          <button type="submit" disabled={disabled || busy || sendWaits(voice.talking, voice.state) || pictures.sending || !(value.trim() || pictures.held.length > 0)} className="send-button">
             <Icon name="arrow" />
             <span>{busy ? 'Working…' : pictures.sending ? 'Uploading…' : 'Send'}</span>
           </button>

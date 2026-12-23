@@ -59,6 +59,15 @@ export type Action =
 
 export type Decision = { talk: Talk; actions: Action[] }
 
+/**
+ * The Send button waits for voice. A recording you started yourself is about to be the message,
+ * so Send waits for it. In a conversation the microphone opens by itself, and what you type
+ * instead must still go: sending it ends the conversation.
+ */
+export function sendWaits(talking: boolean, voice: 'idle' | 'recording' | 'processing' | 'transcribing'): boolean {
+  return !talking && voice !== 'idle'
+}
+
 /** Voice has something going on: End and Esc are its to handle. */
 export function voiceBusy(talk: Talk, facts: Facts): boolean {
   return talk.on || facts.recording || facts.transcribing || facts.speaking
