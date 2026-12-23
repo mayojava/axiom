@@ -92,3 +92,20 @@ export function secondsLeft(state: PauseState): number | null {
   if (quiet < PAUSE.quietMs) return null
   return Math.max(0, Math.ceil((PAUSE.quietMs + PAUSE.countdownMs - quiet) / 1000))
 }
+
+/**
+ * Whether there are words in the recording worth keeping: a voice has been heard, or a sound
+ * that has lasted is under way and may be one. Someone caught in mid-sentence has not yet let
+ * the level fall back, so `heard` alone would lose what they were saying.
+ */
+export function voiceIn(state: PauseState): boolean {
+  return state.heard || state.heldBar > 0
+}
+
+/**
+ * In a window that Axiom reopened: true once `limitMs` have passed since it opened, at
+ * `openedAt`, with no voice in it. `at` is the time now, on the clock the readings use.
+ */
+export function nothingSaid(state: PauseState, openedAt: number, at: number, limitMs: number): boolean {
+  return at - openedAt >= limitMs && !voiceIn(state)
+}

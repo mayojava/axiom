@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { hear, NOTHING_HEARD, PAUSE, secondsLeft, type PauseState } from '../src/lib/voice/pause'
+import { hear, NOTHING_HEARD, nothingSaid, PAUSE, secondsLeft, voiceIn, type PauseState } from '../src/lib/voice/pause'
 
 const TICK = 50 // ms between readings, as the meter takes them
 const QUIET = 0.04 // a quiet room
@@ -253,4 +253,56 @@ test('readings a second apart never count down', () => {
   const r = spoken()
   for (let second = 0; second < 30; second++) r.stalls(1000 - TICK).hears(QUIET, TICK)
   assert.equal(r.counted(), false)
+})
+
+// ---------- a window Axiom reopened: has anything been said? ----------
+
+/** Feeds stretches of sound and gives back what the detector remembers, with the clock. */
+function window() {
+  let state: PauseState = NOTHING_HEARD
+  const opened = 1000
+  let at = opened
+  const self = {
+    hears(level: number, ms: number) {
+      for (let index = 0; index < ms / TICK; index++) {
+        at += TICK
+        state = hear(state, level, at)
+      }
+      return self
+    },
+    voice: () => voiceIn(state),
+    nothing: (limitMs = 8000) => nothingSaid(state, opened, at, limitMs),
+  }
+  return self
+}
+
+test('eight seconds of a quiet room is nothing said, and a moment less is not yet', () => {
+  assert.equal(window().hears(QUIET, 7950).nothing(), false)
+  assert.equal(window().hears(QUIET, 8000).nothing(), true)
+  assert.equal(window().hears(QUIET, 8000).voice(), false)
+})
+
+test('once a voice has been heard, the quiet that follows is never "nothing said"', () => {
+  const w = window().hears(QUIET, 1000).hears(VOICE, 800).hears(QUIET, 9000)
+  assert.equal(w.voice(), true)
+  assert.equal(w.nothing(), false)
+})
+
+test('someone in mid-sentence when the eight seconds are up is not cut off', () => {
+  const w = window().hears(QUIET, 7500).hears(VOICE, 600)
+  assert.equal(w.nothing(), false, 'a sound that has lasted may be a voice')
+  assert.equal(w.voice(), true)
+  assert.equal(w.hears(VOICE, 3000).hears(QUIET, 500).nothing(), false, 'and once it stops, it was one')
+})
+
+test('a click or a knock is not a voice', () => {
+  const w = window().hears(QUIET, 1000).hears(VOICE, 100).hears(QUIET, 7000)
+  assert.equal(w.voice(), false)
+  assert.equal(w.nothing(), true)
+})
+
+test('a noise that comes on and stays only delays the end: once it has become the room, nothing was said', () => {
+  const w = window().hears(QUIET, 6000).hears(NOISE, 2500)
+  assert.equal(w.nothing(), false, 'for a while it may be a voice')
+  assert.equal(w.hears(NOISE, 6000).nothing(), true)
 })
