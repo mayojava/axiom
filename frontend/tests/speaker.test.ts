@@ -42,6 +42,20 @@ type Options = {
   fetch?: (text: string) => Promise<ArrayBuffer> | ArrayBuffer
   synth?: boolean // false: the browser has no speech of its own
   onLevel?: (level: number) => void
+  oscillators?: boolean // false: the audio cannot make a tone
+}
+
+/** One note of a tone, as the stand-in audio was asked to play it. */
+class Note {
+  frequency = { value: 0 }
+  type = ''
+  onended: (() => void) | null = null
+  to: unknown = null
+  connect(target: unknown) {
+    this.to = target
+  }
+  start() {}
+  stop() {}
 }
 
 function rig(options: Options = {}) {
@@ -50,6 +64,9 @@ function rig(options: Options = {}) {
     state = options.state ?? 'running'
     destination = {}
     sources: Source[] = []
+    notes: Note[] = []
+    analysers: { connected: number }[] = []
+    currentTime = 0
     resumed = 0
     closed = false
     constructor() {
@@ -67,6 +84,16 @@ function rig(options: Options = {}) {
     }
     createAnalyser() {
       return { fftSize: 0, connect() {}, getFloatTimeDomainData: (samples: Float32Array) => void samples.fill(options.loud ?? 0) }
+    }
+    createOscillator() {
+      if (options.oscillators === false) throw new Error('the audio has gone')
+      const note = new Note()
+      this.notes.push(note)
+      return note
+    }
+    createGain() {
+      const ramp = () => {}
+      return { gain: { setValueAtTime: ramp, linearRampToValueAtTime: ramp }, connect() {}, disconnect() {}, isGain: true }
     }
     createBufferSource() {
       const source = new Source()
@@ -373,4 +400,80 @@ test('a Mac voice that never says it has finished is given up on, not guessed at
 test('a browser with no speech of its own says so', async () => {
   const r = rig({ synth: false })
   await assert.rejects(r.speaker.say('Hello.', SAMANTHA), /can’t speak with this Mac’s own voice/)
+})
+
+// ---------- the tones ----------
+
+/** Whether the promise has settled, once everything that is ready has run. */
+async function over(promise: Promise<void>) {
+  let done = false
+  void promise.then(() => (done = true))
+  await settle()
+  return done
+}
+
+test('a tone plays on the speaker’s one audio context, and is over when its last note ends', async () => {
+  const r = rig()
+  const said = r.speaker.say('Hello.', KOKORO)
+  await settle()
+  r.sources()[0].end()
+  await said
+  const reported = r.levels.length
+  const toned = r.speaker.tone('rising')
+  assert.equal(r.contexts.length, 1, 'no second audio context')
+  const notes = r.contexts[0].notes
+  assert.deepEqual(notes.map((note) => note.frequency.value), [587, 880])
+  assert.equal(notes.every((note) => (note.to as { isGain?: boolean }).isGain), true, 'through its own volume, not the level reader')
+  notes[0].onended?.()
+  assert.equal(await over(toned), false)
+  notes[1].onended?.()
+  assert.equal(await over(toned), true)
+  assert.equal(r.levels.length, reported, 'a cue is not Axiom’s voice: the core does not move with it')
+})
+
+test('a tone before Axiom has said anything makes the audio it needs', async () => {
+  const r = rig()
+  void r.speaker.tone('falling')
+  assert.equal(r.contexts.length, 1)
+  assert.deepEqual(r.contexts[0].notes.map((note) => note.frequency.value), [587, 392])
+})
+
+test('with no audio in the browser, a tone is skipped at once', async () => {
+  const r = rig({ audio: false })
+  assert.equal(await over(r.speaker.tone('rising')), true)
+})
+
+test('a tone does not wait for sound the browser has not let start', async () => {
+  const r = rig({ state: 'suspended', resumes: false })
+  assert.equal(await over(r.speaker.tone('rising')), true)
+  assert.equal(r.contexts[0].notes.length, 0)
+})
+
+test('a tone that cannot be made is skipped, and the speaker still speaks', async () => {
+  const r = rig({ oscillators: false })
+  assert.equal(await over(r.speaker.tone('falling')), true)
+  const said = r.speaker.say('Hello.', KOKORO)
+  await settle()
+  r.sources()[0].end()
+  assert.equal(await said, 'finished')
+})
+
+test('a tone does not cut off what Axiom is saying, and stopping the speech leaves the tone to finish', async () => {
+  const r = rig()
+  const said = r.speaker.say('Hello.', KOKORO)
+  await settle()
+  const toned = r.speaker.tone('falling')
+  assert.equal(r.sources()[0].stopped, false)
+  r.speaker.stop()
+  assert.equal(await said, 'stopped')
+  assert.equal(await over(toned), false)
+  for (const note of r.contexts[0].notes) note.onended?.()
+  assert.equal(await over(toned), true)
+})
+
+test('after the speaker is put away there are no tones', async () => {
+  const r = rig()
+  r.speaker.dispose()
+  assert.equal(await over(r.speaker.tone('rising')), true)
+  assert.equal(r.contexts.length, 0)
 })

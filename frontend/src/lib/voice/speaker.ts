@@ -12,6 +12,7 @@ import { follow, loudness } from '../core/level'
 import { audioClass, type AudioContextClass } from '../core/meter'
 import { sayInOrder, type Player } from './queue'
 import { sentences } from './say'
+import { playTone, type Tone } from './tones'
 import type { VoiceChoice } from './voices'
 
 const TICK = 50 // ms between readings of Axiom's voice
@@ -50,6 +51,12 @@ export type Speaker = {
   say(text: string, choice: VoiceChoice): Promise<'finished' | 'stopped'>
   /** Cuts the sound at once and gives up what was on its way. */
   stop(): void
+  /**
+   * Plays a short cue and resolves when it is over. It is not Axiom's voice: it does not stop
+   * what is being said, stop() does not cut it, and the level does not move with it. Where
+   * the browser has no sound running there is no cue, and it resolves at once. It never rejects.
+   */
+  tone(kind: Tone): Promise<void>
   /** Stops, and gives the browser its audio back. The speaker says nothing after this. */
   dispose(): void
 }
@@ -262,6 +269,16 @@ export function createSpeaker({ fetchSpeech, onLevel }: SpeakerParts, browser: B
     },
     say,
     stop,
+    tone(kind) {
+      try {
+        const made = audio()
+        // Straight to the loudspeaker, past the level reader.
+        if (made && made.context.state === 'running') return playTone(made.context, kind)
+      } catch {
+        // No sound to make it with.
+      }
+      return Promise.resolve()
+    },
     dispose() {
       stop()
       disposed = true

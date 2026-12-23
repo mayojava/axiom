@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import type { ServerStatus } from '../lib/types'
 import { createSpeaker, type Speaker } from '../lib/voice/speaker'
+import type { Tone } from '../lib/voice/tones'
 import { chooseVoice, readReplies, writeReplies, type SystemVoice } from '../lib/voice/voices'
 import { speechFailed } from '../lib/voice/wording'
 
@@ -38,6 +39,7 @@ const sameVoices = (a: SystemVoice[], b: SystemVoice[]) => a.length === b.length
  * say(text) says it and resolves when it has finished, was stopped, or failed; it never throws,
  * and a failure reaches onError once. `speaking` is true from say() until then.
  * prime() goes in the click on Voice: browsers let sound start only from a click.
+ * tone(kind) plays one of the two cues of a voice conversation.
  */
 export function useSpeaker({ voice, onLevel, onError }: Options) {
   const [speaking, setSpeaking] = useState(false)
@@ -74,6 +76,8 @@ export function useSpeaker({ voice, onLevel, onError }: Options) {
   }, [])
 
   const stop = useCallback(() => made.current?.stop(), [])
+  /** A short cue; resolves when it is over, and at once where the browser has no sound running. */
+  const tone = useCallback((kind: Tone) => speaker().tone(kind), [speaker])
 
   const prime = useCallback(() => {
     if (latest.current.replies) speaker().prime()
@@ -104,5 +108,5 @@ export function useSpeaker({ voice, onLevel, onError }: Options) {
     if (!on) made.current?.stop() // switching voice replies off silences Axiom at once
   }, [])
 
-  return { speaking, replies, setReplies, choice, prime, say, stop }
+  return { speaking, replies, setReplies, choice, prime, say, stop, tone }
 }
