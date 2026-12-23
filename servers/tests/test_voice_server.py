@@ -86,6 +86,12 @@ class Speak(unittest.TestCase):
         self.assertIn("600", ask("a" * 601)[0].detail)
         self.assertEqual(ask("a" * 600)[0].status_code, 200)
 
+    def test_text_with_no_words_in_it_is_a_422_not_a_fault_of_the_server(self):
+        response, _, speaker = ask("\u2713")
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("no words", response.detail)
+        self.assertEqual(speaker.heard, [])
+
     def test_the_token_is_checked_before_the_text(self):
         self.assertEqual(ask("", token="wrong", server_token="secret")[0].status_code, 401)
 

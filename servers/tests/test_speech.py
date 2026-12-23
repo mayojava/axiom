@@ -91,6 +91,15 @@ class Text(unittest.TestCase):
             with self.assertRaises(ValueError):
                 clean_text(text)
 
+    def test_text_with_no_word_or_number_in_it_is_refused(self):
+        # Kokoro makes no sound for these, so they are refused up front instead of failing inside it.
+        for text in ("\u2713", "\U0001F44D", "\u2014", "...", "* ** | #", "(\u2022)"):
+            with self.assertRaises(ValueError, msg=repr(text)) as refused:
+                clean_text(text)
+            self.assertIn("no words", str(refused.exception))
+        for text in ("5", "\u00e9t\u00e9", "OK \u2713"):
+            self.assertEqual(clean_text(text), text)
+
     def test_six_hundred_characters_is_the_most(self):
         self.assertEqual(len(clean_text("a" * 600)), 600)
         with self.assertRaises(ValueError) as refused:

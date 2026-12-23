@@ -44,6 +44,20 @@ test('text with no end mark is one sentence, and no text is none', () => {
   assert.deepEqual(sentences('  \n '), [])
 })
 
+test('a piece with no word or number in it is not a sentence: there is nothing in it to say', () => {
+  assert.deepEqual(sentences('Saved it to notes.md. ✓'), ['Saved it to notes.md.'])
+  assert.deepEqual(sentences('Done. — '), ['Done.'])
+  assert.deepEqual(sentences('All set! Next step. (•)'), ['All set!', 'Next step.'])
+  assert.deepEqual(sentences('✓'), [])
+  assert.deepEqual(sentences('… … …'), [])
+  assert.deepEqual(sentences('5. Très bien.'), ['5.', 'Très bien.'], 'a number alone, or a word in any alphabet, can be said')
+})
+
+test('an answer that ends in a lone sign is said without it', () => {
+  assert.equal(openingToSay('Saved it to notes.md. ✓'), 'Saved it to notes.md.')
+  assert.deepEqual(sentences(openingToSay('Done. ✓✓')), ['Done.'])
+})
+
 test('sentences come back without spaces at their ends, whatever the spacing was', () => {
   assert.deepEqual(sentences('  One.\n  Two.   Three.  '), ['One.', 'Two.', 'Three.'])
 })

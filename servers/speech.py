@@ -46,10 +46,13 @@ def check_voice(voice):
 
 
 def clean_text(text):
-    """The text trimmed. Raises ValueError when there is nothing to say or too much."""
+    """The text trimmed. Raises ValueError when there is nothing to say, no word in it, or too much."""
     text = text.strip() if isinstance(text, str) else ""
     if not text:
         raise ValueError("There is nothing to say.")
+    if not any(character.isalnum() for character in text):
+        # A tick, a dash, an emoji: Kokoro makes no sound for these. That is not a fault of the server.
+        raise ValueError("There are no words in that to say.")
     if len(text) > MAX_CHARS:
         raise ValueError(f"That is too long to say at once: {len(text)} characters, and the most is {MAX_CHARS}.")
     return text

@@ -33,7 +33,8 @@ function endsInAbbreviation(text: string): boolean {
  * Splits prose into its sentences. A sentence ends at a full stop, question mark, exclamation
  * mark or ellipsis that is followed by a space or by the end, and keeps the quotes and brackets
  * that close it. A full stop inside a number ("3.5"), after an abbreviation ("e.g.", "Dr.") or
- * after an initial does not end one.
+ * after an initial does not end one. A piece with no letter or digit in it, such as a tick or
+ * a dash left at the end, is not a sentence: the voice has no sound for it.
  */
 export function sentences(text: string): string[] {
   const prose = text.replace(/\s+/g, ' ').trim()
@@ -48,7 +49,7 @@ export function sentences(text: string): string[] {
   }
   const rest = prose.slice(start).trim()
   if (rest) found.push(rest)
-  return found
+  return found.filter((sentence) => /[\p{L}\p{N}]/u.test(sentence))
 }
 
 // ---------- the first paragraph of ordinary prose ----------
