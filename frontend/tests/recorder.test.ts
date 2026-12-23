@@ -359,6 +359,36 @@ test('without a level meter, every recording counts as having your voice in it',
   assert.deepEqual(r.recorded, [{ sound: 'sound 1 as wav', fate: 'keep' }])
 })
 
+test('end within the first moments drops the recording, meter or no meter: it is too short to hold any words', async () => {
+  for (const meter of [true, false]) {
+    const r = rig({ meter, holdStop: true })
+    await r.recorder.start()
+    r.recorder.end() // before the meter has read anything
+    assert.equal(r.recorder.pending(), false, 'nothing is on its way, so Voice can be pressed again at once')
+    r.recorders[0].deliver()
+    await r.settle()
+    assert.deepEqual(r.recorded, [])
+    assert.deepEqual(r.errors, [], 'and it is not reported as too short: nobody asked for it to be sent')
+    assert.equal(r.streams[0].stopped, 1)
+    mock.timers.reset()
+  }
+  const r = rig({ meter: false })
+  await r.recorder.start()
+  r.hears(QUIET, 250)
+  r.recorder.end()
+  await r.settle()
+  assert.deepEqual(r.recorded, [], 'a quarter of a second is still too short')
+})
+
+test('end after the first moments keeps a recording that has no meter to say otherwise', async () => {
+  const r = rig({ meter: false })
+  await r.recorder.start()
+  r.hears(QUIET, 350)
+  r.recorder.end()
+  await r.settle()
+  assert.deepEqual(r.recorded, [{ sound: 'sound 1 as wav', fate: 'keep' }])
+})
+
 test('cancel throws the recording away, voice or no voice', async () => {
   const r = rig()
   await r.speaking()

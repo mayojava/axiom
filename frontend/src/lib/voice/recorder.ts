@@ -92,6 +92,7 @@ type Take = {
   chunks: Blob[]
   fate: Fate | 'drop' | null // null until someone ends it
   memory: PauseState // what the pause detector remembers of this recording
+  began: number // when it started, by the browser's clock
   metered: boolean // it has had a level reading
   silent: boolean // its silence has been reported
   stopLevel: (() => void) | null
@@ -209,7 +210,7 @@ export function createRecorder(parts: RecorderParts, browser: RecorderBrowser = 
     let one: Take
     try {
       const rec = new browser.Recorder(stream)
-      one = { rec, stream, chunks: [], fate: null, memory: NOTHING_HEARD, metered: false, silent: false, stopLevel: null, timer: undefined, released: false }
+      one = { rec, stream, chunks: [], fate: null, memory: NOTHING_HEARD, began: browser.now(), metered: false, silent: false, stopLevel: null, timer: undefined, released: false }
       const mineToo = one
       rec.ondataavailable = (event) => {
         if (event.data.size > 0) mineToo.chunks.push(event.data)
@@ -222,7 +223,7 @@ export function createRecorder(parts: RecorderParts, browser: RecorderBrowser = 
     }
     take = one
 
-    const began = browser.now()
+    const began = one.began
     const silence = () => {
       if (one.silent) return
       one.silent = true
@@ -262,7 +263,12 @@ export function createRecorder(parts: RecorderParts, browser: RecorderBrowser = 
     stop: () => {
       if (take) endTake(take, 'send')
     },
-    end: () => close((one) => (!one.metered || voiceIn(one.memory) ? 'keep' : 'drop')),
+    end: () =>
+      close((one) => {
+        // Too short to be made into words (it would be refused as a slip of the finger): nothing to keep.
+        if (browser.now() - one.began < SHORTEST * 1000) return 'drop'
+        return !one.metered || voiceIn(one.memory) ? 'keep' : 'drop'
+      }),
     cancel: () => close(() => 'drop'),
     hold: () => {
       for (const one of ending) if (one.fate === 'send') one.fate = 'keep'
